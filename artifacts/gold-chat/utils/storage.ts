@@ -1,0 +1,25 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export const StorageKeys = {
+  USER: '@goldchat/user',
+  CONTACTS: '@goldchat/contacts',
+  CHATS: '@goldchat/chats',
+  MESSAGES: '@goldchat/messages',
+  TRANSACTIONS: '@goldchat/transactions',
+  GOLD_PRICES: '@goldchat/gold_prices',
+} as const;
+
+export async function getItem<T>(key: string): Promise<T | null> {
+  try {
+    const value = await AsyncStorage.getItem(key);
+    return value ? (JSON.parse(value) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setItem<T>(key: string, value: T): Promise<void> {
+  try {
+    await AsyncStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
