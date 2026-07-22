@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Modal,
   Pressable,
@@ -45,33 +46,37 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
+  const isTrader = user?.type === 'trader';
   const pricePerGram = goldPrices[karat];
   const w = parseFloat(weight) || 0;
   const mfg = parseFloat(mfgCost) || 0;
   const cost = parseFloat(traderCost) || 0;
-  const calc = w > 0 ? calculateGoldPrice({ weight: w, pricePerGram, manufacturingCostPerGram: mfg }) : null;
+  const calc = w > 0
+    ? calculateGoldPrice({ weight: w, pricePerGram, manufacturingCostPerGram: mfg })
+    : null;
 
-  const profit = calc && user?.type === 'trader' && cost > 0
+  const profit = calc && isTrader && cost > 0
     ? calc.totalPrice - w * cost
     : undefined;
 
-  async function pickPhoto() {
+  /** Launch device camera only — no gallery picker */
+  async function takePhoto() {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert(
+        'الكاميرا مطلوبة',
+        'يرجى السماح للتطبيق باستخدام الكاميرا من الإعدادات.',
+        [{ text: 'حسناً' }],
+      );
+      return;
+    }
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ['images'],
-      quality: 0.8,
+      quality: 0.85,
     });
     if (!result.canceled && result.assets[0]) {
       setPhotoUri(result.assets[0].uri);
-    }
-  }
-
-  async function pickFromGallery() {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.8,
-    });
-    if (!result.canceled && result.assets[0]) {
-      setPhotoUri(result.assets[0].uri);
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   }
 
@@ -79,6 +84,7 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
     if (!user || !calc || w <= 0) return;
     setIsLoading(true);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+
     const chat = getChatById(chatId);
     const contactName = chat?.contactName ?? 'مجهول';
     const contactId = chat?.contactId ?? '';
@@ -105,7 +111,8 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
       status: 'purchased',
     });
 
-    const content = `توثيق شراء: ${goldType} ${KARAT_LABELS[karat]} - ${w} جم - ${formatCurrency(calc.totalPrice)}`;
+    const actionLabel = isTrader ? 'بيع' : 'شراء';
+    const content = `توثيق ${actionLabel}: ${goldType} ${KARAT_LABELS[karat]} · ${w} جم · ${formatCurrency(calc.totalPrice)}`;
     await sendMessage(chatId, user.id, user.name, 'gold_purchase', content, transaction.id);
 
     setIsLoading(false);
@@ -123,22 +130,38 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={resetAndClose}>
-      <View style={[styles.container, { backgroundColor: colors.background, paddingBottom: insets.bottom + 16 }]}>
-        {/* Handle */}
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={resetAndClose}
+    >
+      <View
+        style={[
+          styles.container,
+          { backgroundColor: colors.background, paddingBottom: insets.bottom + 16 },
+        ]}
+      >
+        {/* Handle bar */}
         <View style={[styles.handle, { backgroundColor: colors.border }]} />
 
         {/* Header */}
         <View style={styles.header}>
-          <Pressable onPress={resetAndClose} hitSlop={8}>
+          <Pressable onPress={resetAndClose} hitSlop={10}>
             <MaterialIcons name="close" size={24} color={colors.mutedForeground} />
           </Pressable>
-          <Text style={[styles.title, { color: colors.foreground }]}>حاسبة الذهب</Text>
+          <Text style={[styles.title, { color: colors.foreground }]}>
+            حاسبة الذهب
+          </Text>
           <MaterialIcons name="local-atm" size={24} color={colors.accent} />
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-          {/* Gold Type */}
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Gold Type chips */}
           <Label colors={colors} text="نوع المشغولة" />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
             {GOLD_TYPES.map((t) => (
@@ -160,7 +183,7 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
             ))}
           </ScrollView>
 
-          {/* Karat */}
+          {/* Karat selector */}
           <Label colors={colors} text="العيار" />
           <View style={styles.karatRow}>
             {KARATS.map((k) => (
@@ -179,7 +202,7 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
                 <Text style={[styles.karatText, { color: karat === k ? '#fff' : colors.foreground }]}>
                   {KARAT_LABELS[k]}
                 </Text>
-                <Text style={[styles.karatPrice, { color: karat === k ? 'rgba(255,255,255,0.8)' : colors.mutedForeground }]}>
+                <Text style={[styles.karatPrice, { color: karat === k ? 'rgba(255,255,255,0.75)' : colors.mutedForeground }]}>
                   {goldPrices[k]} ج.م
                 </Text>
               </Pressable>
@@ -198,7 +221,7 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
             textAlign="right"
           />
 
-          {/* Manufacturing Cost */}
+          {/* Manufacturing cost */}
           <Label colors={colors} text="تكلفة المصنعية (لكل جرام)" />
           <TextInput
             style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]}
@@ -210,13 +233,25 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
             textAlign="right"
           />
 
-          {/* Trader Cost (only for traders) */}
-          {user?.type === 'trader' && (
+          {/* Trader-only: private cost field */}
+          {isTrader && (
             <>
-              <Label colors={colors} text="تكلفتك كتاجر (للجرام) - سري" />
+              <View style={styles.privateLabel}>
+                <MaterialIcons name="lock" size={14} color="#22C55E" />
+                <Text style={[styles.label, { color: '#22C55E', marginTop: 0, marginBottom: 0 }]}>
+                  تكلفتك (لكل جرام) — سرية لا تُشارك
+                </Text>
+              </View>
               <TextInput
-                style={[styles.input, { backgroundColor: colors.card, borderColor: colors.border, color: colors.foreground }]}
-                placeholder="لحساب الربح فقط (لا يُشارك)"
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: '#22C55E0A',
+                    borderColor: '#22C55E44',
+                    color: colors.foreground,
+                  },
+                ]}
+                placeholder="لحساب ربحك الخاص فقط"
                 placeholderTextColor={colors.mutedForeground}
                 keyboardType="decimal-pad"
                 value={traderCost}
@@ -226,58 +261,51 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
             </>
           )}
 
-          {/* Photo */}
-          <Label colors={colors} text="صورة المشغولة على الميزان" />
+          {/* Photo — camera only */}
+          <Label colors={colors} text="صورة المشغولة على الميزان (اختياري)" />
           {photoUri ? (
-            <Pressable onPress={() => setPhotoUri(null)}>
+            <Pressable
+              onPress={() =>
+                Alert.alert('إزالة الصورة', 'هل تريد إزالة الصورة؟', [
+                  { text: 'إلغاء', style: 'cancel' },
+                  { text: 'إزالة', style: 'destructive', onPress: () => setPhotoUri(null) },
+                ])
+              }
+            >
               <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" />
               <View style={styles.removePhotoOverlay}>
-                <MaterialIcons name="close" size={24} color="#fff" />
+                <MaterialIcons name="close" size={20} color="#fff" />
               </View>
             </Pressable>
           ) : (
-            <View style={styles.photoRow}>
-              <Pressable
-                style={[styles.photoBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
-                onPress={pickPhoto}
-              >
-                <MaterialIcons name="camera-alt" size={22} color={colors.primary} />
-                <Text style={[styles.photoBtnText, { color: colors.foreground }]}>كاميرا</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.photoBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
-                onPress={pickFromGallery}
-              >
-                <MaterialIcons name="photo-library" size={22} color={colors.primary} />
-                <Text style={[styles.photoBtnText, { color: colors.foreground }]}>معرض الصور</Text>
-              </Pressable>
-            </View>
+            <Pressable
+              style={[styles.cameraBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
+              onPress={takePhoto}
+            >
+              <MaterialIcons name="camera-alt" size={28} color={colors.primary} />
+              <Text style={[styles.cameraBtnText, { color: colors.foreground }]}>
+                التقط صورة بالكاميرا
+              </Text>
+              <Text style={[styles.cameraBtnSub, { color: colors.mutedForeground }]}>
+                صوّر المشغولة على الميزان
+              </Text>
+            </Pressable>
           )}
 
-          {/* Price Preview */}
+          {/* Live price breakdown */}
           {calc && (
             <View style={[styles.priceCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <PriceRow label="قيمة الذهب" value={formatCurrency(calc.totalGoldPrice)} colors={colors} />
               <PriceRow label="المصنعية" value={formatCurrency(calc.totalManufacturing)} colors={colors} />
               <View style={[styles.divider, { backgroundColor: colors.border }]} />
-              <PriceRow
-                label="الإجمالي"
-                value={formatCurrency(calc.totalPrice)}
-                colors={colors}
-                isTotal
-              />
+              <PriceRow label="الإجمالي" value={formatCurrency(calc.totalPrice)} colors={colors} isTotal />
               {profit != null && (
-                <PriceRow
-                  label="ربحك (سري)"
-                  value={formatCurrency(profit)}
-                  colors={colors}
-                  isProfit
-                />
+                <PriceRow label="ربحك الصافي (سري)" value={formatCurrency(profit)} colors={colors} isProfit />
               )}
             </View>
           )}
 
-          {/* Document Button */}
+          {/* Document button */}
           <Pressable
             style={[
               styles.documentBtn,
@@ -291,7 +319,9 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
             ) : (
               <>
                 <MaterialIcons name="verified" size={20} color="#fff" />
-                <Text style={styles.documentBtnText}>توثيق الشراء</Text>
+                <Text style={styles.documentBtnText}>
+                  {isTrader ? 'توثيق البيع' : 'توثيق الشراء'}
+                </Text>
               </>
             )}
           </Pressable>
@@ -301,7 +331,13 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
   );
 }
 
-function Label({ colors, text }: { colors: ReturnType<typeof useColors>; text: string }) {
+function Label({
+  colors,
+  text,
+}: {
+  colors: ReturnType<typeof useColors>;
+  text: string;
+}) {
   return (
     <Text style={[styles.label, { color: colors.mutedForeground }]}>{text}</Text>
   );
@@ -350,10 +386,7 @@ function PriceRow({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    paddingTop: 12,
-  },
+  container: { flex: 1, paddingTop: 12 },
   handle: {
     width: 36,
     height: 4,
@@ -366,17 +399,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    marginBottom: 8,
+    marginBottom: 4,
   },
-  title: {
-    fontSize: 18,
-    fontFamily: 'Inter_700Bold',
-  },
-  scroll: {
-    padding: 20,
-    gap: 8,
-    paddingBottom: 40,
-  },
+  title: { fontSize: 18, fontFamily: 'Inter_700Bold' },
+  scroll: { padding: 20, gap: 8, paddingBottom: 40 },
   label: {
     fontSize: 13,
     fontFamily: 'Inter_500Medium',
@@ -384,10 +410,15 @@ const styles = StyleSheet.create({
     marginTop: 8,
     marginBottom: 4,
   },
-  chipScroll: {
+  privateLabel: {
     flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 5,
+    marginTop: 8,
     marginBottom: 4,
   },
+  chipScroll: { flexDirection: 'row', marginBottom: 4 },
   chip: {
     borderRadius: 20,
     paddingHorizontal: 14,
@@ -395,29 +426,16 @@ const styles = StyleSheet.create({
     marginRight: 8,
     borderWidth: 1,
   },
-  chipText: {
-    fontSize: 13,
-    fontFamily: 'Inter_500Medium',
-  },
-  karatRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
+  chipText: { fontSize: 13, fontFamily: 'Inter_500Medium' },
+  karatRow: { flexDirection: 'row', gap: 8 },
   karatBtn: {
     borderRadius: 12,
     padding: 12,
     alignItems: 'center',
     borderWidth: 1,
   },
-  karatText: {
-    fontSize: 14,
-    fontFamily: 'Inter_700Bold',
-  },
-  karatPrice: {
-    fontSize: 11,
-    fontFamily: 'Inter_400Regular',
-    marginTop: 2,
-  },
+  karatText: { fontSize: 14, fontFamily: 'Inter_700Bold' },
+  karatPrice: { fontSize: 11, fontFamily: 'Inter_400Regular', marginTop: 2 },
   input: {
     borderRadius: 12,
     borderWidth: 1,
@@ -426,34 +444,24 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_400Regular',
     marginBottom: 4,
   },
-  photoRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  photoBtn: {
-    flex: 1,
-    borderRadius: 12,
+  cameraBtn: {
+    borderRadius: 14,
     borderWidth: 1,
-    padding: 16,
+    borderStyle: 'dashed',
+    paddingVertical: 24,
     alignItems: 'center',
     gap: 6,
   },
-  photoBtnText: {
-    fontSize: 13,
-    fontFamily: 'Inter_500Medium',
-  },
-  photo: {
-    width: '100%',
-    height: 180,
-    borderRadius: 12,
-  },
+  cameraBtnText: { fontSize: 15, fontFamily: 'Inter_600SemiBold' },
+  cameraBtnSub: { fontSize: 12, fontFamily: 'Inter_400Regular' },
+  photo: { width: '100%', height: 200, borderRadius: 14 },
   removePhotoOverlay: {
     position: 'absolute',
-    top: 8,
-    right: 8,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(0,0,0,0.55)',
     borderRadius: 12,
-    padding: 4,
+    padding: 5,
   },
   priceCard: {
     borderRadius: 16,
@@ -467,16 +475,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  priceLabel: {
-    fontSize: 14,
-  },
-  priceValue: {
-    fontSize: 14,
-  },
-  divider: {
-    height: 1,
-    marginVertical: 4,
-  },
+  priceLabel: { fontSize: 14 },
+  priceValue: { fontSize: 14 },
+  divider: { height: 1, marginVertical: 2 },
   documentBtn: {
     borderRadius: 14,
     padding: 16,

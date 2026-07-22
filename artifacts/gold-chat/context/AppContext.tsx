@@ -31,14 +31,10 @@ interface AppContextType {
     content: string,
     transactionId?: string,
   ) => Promise<Message>;
-  addTransaction: (
-    transactionData: Omit<Transaction, 'id'>,
-  ) => Promise<Transaction>;
-  updateTransactionStatus: (
-    transactionId: string,
-    status: Transaction['status'],
-  ) => Promise<void>;
+  addTransaction: (transactionData: Omit<Transaction, 'id'>) => Promise<Transaction>;
+  updateTransactionStatus: (transactionId: string, status: Transaction['status']) => Promise<void>;
   updateGoldPrices: (prices: Partial<GoldPrices>) => Promise<void>;
+  markChatRead: (chatId: string) => Promise<void>;
   getChatById: (chatId: string) => Chat | undefined;
   getTransactionById: (id: string) => Transaction | undefined;
 }
@@ -75,17 +71,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
     load();
   }, []);
 
-  const setUser = useCallback(
-    async (newUser: User) => {
-      setUserState(newUser);
-      await setItem(StorageKeys.USER, newUser);
-    },
-    [],
-  );
+  const setUser = useCallback(async (newUser: User) => {
+    setUserState(newUser);
+    await setItem(StorageKeys.USER, newUser);
+  }, []);
 
   const logout = useCallback(async () => {
     setUserState(null);
-    await setItem(StorageKeys.USER, null);
+    setContacts([]);
+    setChats([]);
+    setMessages({});
+    setTransactions([]);
+    setGoldPricesState(DEFAULT_GOLD_PRICES);
+    await Promise.all([
+      setItem(StorageKeys.USER, null),
+      setItem(StorageKeys.CONTACTS, []),
+      setItem(StorageKeys.CHATS, []),
+      setItem(StorageKeys.MESSAGES, {}),
+      setItem(StorageKeys.TRANSACTIONS, []),
+    ]);
   }, []);
 
   const addContact = useCallback(
@@ -138,10 +142,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         content,
         transactionId,
         timestamp: Date.now(),
+        status: 'sent',
       };
+      const chatMsgs = messages[chatId] ?? [];
       const updatedMessages = {
         ...messages,
-        [chatId]: [msg, ...(messages[chatId] ?? [])],
+        [chatId]: [msg, ...chatMsgs],
       };
       setMessages(updatedMessages);
       await setItem(StorageKeys.MESSAGES, updatedMessages);
@@ -149,7 +155,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const updatedChats = chats
         .map((c) =>
           c.id === chatId
-            ? { ...c, lastMessage: content, lastMessageTime: msg.timestamp }
+            ? {
+                ...c,
+                lastMessage: content,
+                lastMessageTime: msg.timestamp,
+                lastMessageStatus: 'sent' as const,
+              }
             : c,
         )
         .sort((a, b) => (b.lastMessageTime ?? 0) - (a.lastMessageTime ?? 0));
@@ -191,6 +202,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [goldPrices],
   );
 
+  const markChatRead = useCallback(
+    async (chatId: string) => {
+      const updatedChats = chats.map((c) =>
+        c.id === chatId ? { ...c, unreadCount: 0 } : c,
+      );
+      setChats(updatedChats);
+      await setItem(StorageKeys.CHATS, updatedChats);
+    },
+    [chats],
+  );
+
   const getChatById = useCallback(
     (chatId: string) => chats.find((c) => c.id === chatId),
     [chats],
@@ -219,6 +241,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         addTransaction,
         updateTransactionStatus,
         updateGoldPrices,
+        markChatRead,
         getChatById,
         getTransactionById,
       }}

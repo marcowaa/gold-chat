@@ -2,6 +2,7 @@ export type UserType = 'trader' | 'customer';
 export type GoldKarat = '18k' | '21k' | '24k';
 export type TransactionStatus = 'purchased' | 'returned' | 'resold';
 export type MessageType = 'text' | 'gold_purchase' | 'system';
+export type MessageStatus = 'sent' | 'delivered' | 'read';
 
 export interface User {
   id: string;
@@ -28,6 +29,7 @@ export interface Chat {
   contactVerified: boolean;
   lastMessage?: string;
   lastMessageTime?: number;
+  lastMessageStatus?: MessageStatus;
   unreadCount: number;
   createdAt: number;
 }
@@ -41,6 +43,8 @@ export interface Message {
   content: string;
   transactionId?: string;
   timestamp: number;
+  /** Only present on messages sent by the local user */
+  status?: MessageStatus;
 }
 
 export interface Transaction {
@@ -59,7 +63,9 @@ export interface Transaction {
   totalGoldPrice: number;
   totalManufacturing: number;
   totalPrice: number;
+  /** Trader-only private field — never shared */
   traderCostPerGram?: number;
+  /** Trader-only private field — never shared */
   profit?: number;
   photoUri?: string;
   timestamp: number;

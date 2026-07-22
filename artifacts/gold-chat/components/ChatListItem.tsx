@@ -10,9 +10,18 @@ interface Props {
   onPress: () => void;
 }
 
+/** Deterministic avatar color from contact name */
+function avatarColor(name: string): string {
+  const palette = ['#B5860D', '#7B5E2A', '#8B4513', '#A0522D', '#6B4226', '#9B7B3C', '#8B6914'];
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash + name.charCodeAt(i)) % palette.length;
+  return palette[hash];
+}
+
 export function ChatListItem({ chat, onPress }: Props) {
   const colors = useColors();
   const initials = getInitials(chat.contactName);
+  const bgColor = avatarColor(chat.contactName);
 
   return (
     <Pressable
@@ -22,17 +31,20 @@ export function ChatListItem({ chat, onPress }: Props) {
       ]}
       onPress={onPress}
     >
-      <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
+      {/* Avatar */}
+      <View style={[styles.avatarWrap, { backgroundColor: bgColor }]}>
         <Text style={styles.initials}>{initials}</Text>
         {chat.contactVerified && (
-          <View style={[styles.badge, { backgroundColor: colors.background }]}>
-            <MaterialIcons name="verified" size={12} color={colors.accent} />
+          <View style={[styles.verifiedDot, { backgroundColor: colors.background }]}>
+            <MaterialIcons name="verified" size={13} color={colors.accent} />
           </View>
         )}
       </View>
 
+      {/* Content */}
       <View style={styles.content}>
-        <View style={styles.header}>
+        {/* Top row: name + time */}
+        <View style={styles.topRow}>
           <Text style={[styles.time, { color: colors.mutedForeground }]}>
             {chat.lastMessageTime ? formatShortDate(chat.lastMessageTime) : ''}
           </Text>
@@ -44,22 +56,43 @@ export function ChatListItem({ chat, onPress }: Props) {
           </View>
         </View>
 
-        <View style={styles.footer}>
-          {chat.unreadCount > 0 && (
-            <View style={[styles.unreadBadge, { backgroundColor: colors.accent }]}>
-              <Text style={styles.unreadText}>{chat.unreadCount}</Text>
-            </View>
-          )}
-          <Text
-            style={[
-              styles.lastMessage,
-              { color: colors.mutedForeground },
-              chat.unreadCount > 0 && { color: colors.foreground, fontFamily: 'Inter_600SemiBold' },
-            ]}
-            numberOfLines={1}
-          >
-            {chat.lastMessage ?? 'ابدأ المحادثة'}
-          </Text>
+        {/* Bottom row: last message + unread badge */}
+        <View style={styles.bottomRow}>
+          <View style={styles.rightSide}>
+            {/* Unread badge */}
+            {chat.unreadCount > 0 && (
+              <View style={[styles.unreadBadge, { backgroundColor: colors.accent }]}>
+                <Text style={styles.unreadText}>
+                  {chat.unreadCount > 99 ? '99+' : chat.unreadCount}
+                </Text>
+              </View>
+            )}
+          </View>
+
+          {/* Last message preview */}
+          <View style={styles.lastMsgRow}>
+            {/* Delivery tick for sent messages */}
+            {chat.lastMessageStatus === 'read' ? (
+              <MaterialIcons name="done-all" size={14} color={colors.accent} />
+            ) : chat.lastMessageStatus === 'delivered' ? (
+              <MaterialIcons name="done-all" size={14} color={colors.mutedForeground} />
+            ) : chat.lastMessageStatus === 'sent' ? (
+              <MaterialIcons name="done" size={14} color={colors.mutedForeground} />
+            ) : null}
+            <Text
+              style={[
+                styles.lastMessage,
+                { color: colors.mutedForeground },
+                chat.unreadCount > 0 && {
+                  color: colors.foreground,
+                  fontFamily: 'Inter_600SemiBold',
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {chat.lastMessage ?? 'ابدأ المحادثة'}
+            </Text>
+          </View>
         </View>
       </View>
     </Pressable>
@@ -70,11 +103,11 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     gap: 12,
   },
-  avatar: {
+  avatarWrap: {
     width: 52,
     height: 52,
     borderRadius: 26,
@@ -84,20 +117,17 @@ const styles = StyleSheet.create({
   initials: {
     color: '#fff',
     fontSize: 18,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Inter_700Bold',
   },
-  badge: {
+  verifiedDot: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    borderRadius: 8,
+    bottom: -1,
+    right: -1,
+    borderRadius: 9,
     padding: 1,
   },
-  content: {
-    flex: 1,
-    gap: 4,
-  },
-  header: {
+  content: { flex: 1, gap: 5 },
+  topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -117,18 +147,30 @@ const styles = StyleSheet.create({
   time: {
     fontSize: 12,
     fontFamily: 'Inter_400Regular',
-    marginLeft: 8,
+    marginLeft: 6,
+    flexShrink: 0,
   },
-  footer: {
+  bottomRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+  },
+  lastMsgRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 4,
   },
   lastMessage: {
     fontSize: 14,
     fontFamily: 'Inter_400Regular',
     flex: 1,
     textAlign: 'right',
+  },
+  rightSide: {
+    alignItems: 'flex-start',
+    marginLeft: 6,
   },
   unreadBadge: {
     borderRadius: 10,
@@ -137,7 +179,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 5,
-    marginLeft: 8,
   },
   unreadText: {
     color: '#fff',

@@ -47,7 +47,7 @@ export default function TransactionDetailScreen() {
   async function handleReturn() {
     Alert.alert(
       'إرجاع المشغولة',
-      'هل أنت متأكد؟ سيتم تسجيل الإرجاع في السجل ولا يمكن الحذف.',
+      'سيتم تسجيل الإرجاع في السجل ويبقى السجل الأصلي محفوظاً دائماً.',
       [
         { text: 'إلغاء', style: 'cancel' },
         {
@@ -61,7 +61,7 @@ export default function TransactionDetailScreen() {
               user!.id,
               user!.name,
               'system',
-              `تم إرجاع: ${tx.goldType} ${KARAT_LABELS[tx.goldKarat]} - ${formatWeight(tx.weight)}`,
+              `تم تسجيل إرجاع: ${tx.goldType} ${KARAT_LABELS[tx.goldKarat]} — ${formatWeight(tx.weight)}`,
             );
             router.back();
           },
@@ -72,8 +72,8 @@ export default function TransactionDetailScreen() {
 
   async function handleResell() {
     Alert.alert(
-      'إعادة بيع',
-      'هل تريد تسجيل إعادة البيع؟ السجل الأصلي يبقى محفوظاً.',
+      'تسجيل إعادة البيع',
+      'سيُضاف سجل جديد بإعادة البيع والسجل الأصلي يبقى محفوظاً.',
       [
         { text: 'إلغاء', style: 'cancel' },
         {
@@ -86,7 +86,7 @@ export default function TransactionDetailScreen() {
               user!.id,
               user!.name,
               'system',
-              `تم إعادة بيع: ${tx.goldType} ${KARAT_LABELS[tx.goldKarat]} - ${formatWeight(tx.weight)}`,
+              `تم تسجيل إعادة بيع: ${tx.goldType} ${KARAT_LABELS[tx.goldKarat]} — ${formatWeight(tx.weight)}`,
             );
             router.back();
           },
@@ -97,9 +97,9 @@ export default function TransactionDetailScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Header */}
+      {/* ── Header ─────────────────────────────────────────────── */}
       <View style={[styles.header, { paddingTop: topPad + 12, backgroundColor: colors.header }]}>
-        <Pressable onPress={() => router.back()} hitSlop={8}>
+        <Pressable onPress={() => router.back()} hitSlop={10}>
           <MaterialIcons name="arrow-back" size={24} color={colors.headerText} />
         </Pressable>
         <Text style={[styles.headerTitle, { color: colors.headerText }]}>تفاصيل المعاملة</Text>
@@ -114,16 +114,12 @@ export default function TransactionDetailScreen() {
         contentContainerStyle={[styles.scroll, { paddingBottom: bottomPad + 16 }]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Photo */}
+        {/* ── Photo ──────────────────────────────────────────────── */}
         {tx.photoUri && (
-          <Image
-            source={{ uri: tx.photoUri }}
-            style={styles.photo}
-            contentFit="cover"
-          />
+          <Image source={{ uri: tx.photoUri }} style={styles.photo} contentFit="cover" />
         )}
 
-        {/* Main Info Card */}
+        {/* ── Main info card ─────────────────────────────────────── */}
         <View style={[styles.card, { backgroundColor: colors.card }]}>
           <View style={styles.cardHeader}>
             <MaterialIcons name="local-atm" size={22} color={colors.accent} />
@@ -135,72 +131,88 @@ export default function TransactionDetailScreen() {
           <Row label="الوزن" value={formatWeight(tx.weight)} colors={colors} />
           <Row label="سعر الجرام" value={formatCurrency(tx.pricePerGram)} colors={colors} />
           <Row label="قيمة الذهب" value={formatCurrency(tx.totalGoldPrice)} colors={colors} />
-          <Row label="المصنعية" value={formatCurrency(tx.totalManufacturing)} colors={colors} />
+          {tx.manufacturingCostPerGram > 0 && (
+            <Row label="المصنعية الإجمالية" value={formatCurrency(tx.totalManufacturing)} colors={colors} />
+          )}
 
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
           <View style={styles.totalRow}>
+            <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>الإجمالي</Text>
             <Text style={[styles.totalAmount, { color: colors.accent }]}>
               {formatCurrency(tx.totalPrice)}
             </Text>
-            <Text style={[styles.totalLabel, { color: colors.mutedForeground }]}>الإجمالي</Text>
           </View>
         </View>
 
-        {/* Profit Card - Trader only */}
+        {/* ── Profit card — TRADER ONLY, never visible to customers ── */}
         {isTrader && tx.profit != null && (
-          <View style={[styles.card, { backgroundColor: '#22C55E0F', borderColor: '#22C55E33', borderWidth: 1 }]}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: '#22C55E08', borderColor: '#22C55E33', borderWidth: 1 },
+            ]}
+          >
+            <View style={styles.profitHeader}>
+              <MaterialIcons name="lock" size={16} color="#22C55E" />
+              <Text style={styles.profitHeaderText}>الربح الصافي (خاص — مخفي عن العميل)</Text>
+            </View>
             <View style={styles.profitRow}>
+              <Text style={styles.profitNote}>
+                {formatCurrency(tx.totalPrice)} − {formatCurrency((tx.traderCostPerGram ?? 0) * tx.weight)}
+              </Text>
               <Text style={styles.profitAmount}>+{formatCurrency(tx.profit)}</Text>
-              <View>
-                <Text style={styles.profitLabel}>الربح الصافي</Text>
-                <Text style={styles.profitNote}>(مخفي عن العميل)</Text>
-              </View>
             </View>
           </View>
         )}
 
-        {/* Parties */}
+        {/* ── Parties card ───────────────────────────────────────── */}
         <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={[styles.cardTitle, { color: colors.foreground, marginBottom: 8 }]}>
+          <Text style={[styles.cardTitle, { color: colors.foreground, marginBottom: 4 }]}>
             أطراف المعاملة
           </Text>
-          <Row label="الطرف الآخر" value={tx.contactName} colors={colors} />
+          <Row
+            label={isTrader ? 'العميل' : 'التاجر'}
+            value={tx.contactName}
+            colors={colors}
+          />
           <Row label="التاريخ" value={formatDate(tx.timestamp)} colors={colors} />
           {tx.notes && <Row label="ملاحظات" value={tx.notes} colors={colors} />}
         </View>
 
-        {/* Immutable note */}
-        <View style={[styles.noteBox, { backgroundColor: colors.muted }]}>
-          <MaterialIcons name="lock" size={14} color={colors.mutedForeground} />
-          <Text style={[styles.noteText, { color: colors.mutedForeground }]}>
-            هذا السجل محفوظ دائماً ولا يمكن حذفه
+        {/* ── Immutable record notice ────────────────────────────── */}
+        <View style={[styles.lockBox, { backgroundColor: colors.muted }]}>
+          <MaterialIcons name="lock" size={15} color={colors.accent} />
+          <Text style={[styles.lockText, { color: colors.mutedForeground }]}>
+            هذا السجل موثّق ومحفوظ دائماً — لا يمكن حذفه أو تعديله
           </Text>
         </View>
 
-        {/* Actions - only for purchased */}
+        {/* ── Status change actions — only for 'purchased' status ── */}
         {tx.status === 'purchased' && (
           <View style={styles.actionsRow}>
             <Pressable
               style={({ pressed }) => [
                 styles.actionBtn,
-                { backgroundColor: colors.destructive, opacity: pressed ? 0.85 : 1, flex: 1 },
+                { backgroundColor: colors.destructive, opacity: pressed ? 0.8 : 1, flex: 1 },
               ]}
               onPress={handleReturn}
             >
               <MaterialIcons name="keyboard-return" size={18} color="#fff" />
-              <Text style={styles.actionBtnText}>إرجاع</Text>
+              <Text style={styles.actionBtnText}>تسجيل إرجاع</Text>
             </Pressable>
-            <Pressable
-              style={({ pressed }) => [
-                styles.actionBtn,
-                { backgroundColor: '#3B82F6', opacity: pressed ? 0.85 : 1, flex: 1 },
-              ]}
-              onPress={handleResell}
-            >
-              <MaterialIcons name="sell" size={18} color="#fff" />
-              <Text style={styles.actionBtnText}>إعادة بيع</Text>
-            </Pressable>
+            {isTrader && (
+              <Pressable
+                style={({ pressed }) => [
+                  styles.actionBtn,
+                  { backgroundColor: '#3B82F6', opacity: pressed ? 0.8 : 1, flex: 1 },
+                ]}
+                onPress={handleResell}
+              >
+                <MaterialIcons name="sell" size={18} color="#fff" />
+                <Text style={styles.actionBtnText}>إعادة بيع</Text>
+              </Pressable>
+            )}
           </View>
         )}
       </ScrollView>
@@ -236,93 +248,60 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   headerTitle: { flex: 1, fontSize: 17, fontFamily: 'Inter_700Bold', textAlign: 'right' },
-  headerText: { color: '#fff' },
-  statusBadge: {
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
+  statusBadge: { borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4 },
   statusText: { fontSize: 12, fontFamily: 'Inter_600SemiBold' },
   scroll: { gap: 12, padding: 16 },
-  photo: {
-    width: '100%',
-    height: 220,
-    borderRadius: 16,
-  },
-  card: {
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
-  },
+  photo: { width: '100%', height: 230, borderRadius: 18 },
+  card: { borderRadius: 16, padding: 16, gap: 12 },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     justifyContent: 'flex-end',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   cardTitle: { fontSize: 16, fontFamily: 'Inter_700Bold' },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rowLabel: { fontSize: 13, fontFamily: 'Inter_400Regular' },
   rowValue: { fontSize: 14, fontFamily: 'Inter_600SemiBold' },
   divider: { height: 1 },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   totalLabel: { fontSize: 14, fontFamily: 'Inter_500Medium' },
-  totalAmount: { fontSize: 24, fontFamily: 'Inter_700Bold' },
-  profitRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  profitAmount: {
-    fontSize: 26,
-    fontFamily: 'Inter_700Bold',
-    color: '#22C55E',
-  },
-  profitLabel: {
-    fontSize: 14,
-    fontFamily: 'Inter_600SemiBold',
-    color: '#22C55E',
-    textAlign: 'right',
-  },
-  profitNote: {
-    fontSize: 11,
-    fontFamily: 'Inter_400Regular',
-    color: '#22C55E88',
-    textAlign: 'right',
-  },
-  noteBox: {
+  totalAmount: { fontSize: 26, fontFamily: 'Inter_700Bold' },
+  // Profit
+  profitHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderRadius: 10,
+    justifyContent: 'flex-end',
+  },
+  profitHeaderText: {
+    fontSize: 12,
+    fontFamily: 'Inter_500Medium',
+    color: '#22C55E',
+  },
+  profitRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  profitAmount: { fontSize: 28, fontFamily: 'Inter_700Bold', color: '#22C55E' },
+  profitNote: { fontSize: 12, fontFamily: 'Inter_400Regular', color: '#22C55E88' },
+  // Lock box
+  lockBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
     padding: 12,
     justifyContent: 'center',
   },
-  noteText: { fontSize: 12, fontFamily: 'Inter_400Regular' },
-  actionsRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
+  lockText: { fontSize: 12, fontFamily: 'Inter_400Regular' },
+  // Actions
+  actionsRow: { flexDirection: 'row', gap: 10 },
   actionBtn: {
     borderRadius: 14,
-    padding: 16,
+    padding: 15,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  actionBtnText: {
-    color: '#fff',
-    fontSize: 15,
-    fontFamily: 'Inter_700Bold',
-  },
+  actionBtnText: { color: '#fff', fontSize: 14, fontFamily: 'Inter_700Bold' },
 });

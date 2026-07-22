@@ -86,3 +86,28 @@ export function getInitials(name: string): string {
     .map(n => n[0])
     .join('');
 }
+
+/** HH:MM only — used inside message bubbles */
+export function formatShortTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString('ar-EG', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+/** Label for date separators inside the chat */
+export function formatDaySeparator(timestamp: number): string {
+  const date = new Date(timestamp);
+  const now = new Date();
+  const diffDays = Math.floor((now.getTime() - date.getTime()) / 86_400_000);
+  if (diffDays === 0) return 'اليوم';
+  if (diffDays === 1) return 'أمس';
+  if (diffDays < 7) return date.toLocaleDateString('ar-EG', { weekday: 'long' });
+  return date.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+/** Key string YYYY-MM-DD for grouping messages by day */
+export function dayKey(timestamp: number): string {
+  const d = new Date(timestamp);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
