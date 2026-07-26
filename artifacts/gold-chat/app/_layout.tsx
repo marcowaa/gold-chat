@@ -1,4 +1,4 @@
-import { Stack, router } from 'expo-router';
+import { Stack, router, useSegments } from 'expo-router';
 import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -21,14 +21,20 @@ const queryClient = new QueryClient();
 
 function RootLayoutNav() {
   const { user, isLoading } = useApp();
+  const segments = useSegments();
+
+  // Routes that don't require authentication
+  const publicRoutes = ['onboarding', 'admin'];
 
   useEffect(() => {
     if (!isLoading) {
-      if (!user) {
+      const currentRoute = segments[0] as string;
+      const isPublic = publicRoutes.includes(currentRoute);
+      if (!user && !isPublic) {
         router.replace('/onboarding');
       }
     }
-  }, [user, isLoading]);
+  }, [user, isLoading, segments]);
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
@@ -41,6 +47,7 @@ function RootLayoutNav() {
       <Stack.Screen name="gold/[id]" options={{ headerShown: false, animation: 'slide_from_right' }} />
       <Stack.Screen name="new-chat" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
       <Stack.Screen name="new-project" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="admin" options={{ headerShown: false, animation: 'slide_from_right' }} />
     </Stack>
   );
 }

@@ -413,7 +413,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textInverse },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
   viewToggle: {
     padding: 8,
     borderRadius: 8,
@@ -435,8 +435,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.1)',
   },
   periodBtnActive: { backgroundColor: Colors.accent },
-  periodText: { fontSize: 13, color: 'rgba(255,255,255,0.7)', fontWeight: '500' },
-  periodTextActive: { color: '#fff', fontWeight: '700' },
+  periodText: { fontSize: 13, color: 'rgba(11,15,20,0.7)', fontWeight: '500' },
+  periodTextActive: { color: '#0B0F14', fontWeight: '700' },
 
   analyticsRow: { backgroundColor: Colors.background },
   analyticsScroll: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
@@ -456,7 +456,7 @@ const styles = StyleSheet.create({
   },
   filterBtnActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   filterText: { fontSize: 13, color: Colors.textSecondary, fontWeight: '500' },
-  filterTextActive: { color: '#fff', fontWeight: '700' },
+  filterTextActive: { color: '#0B0F14', fontWeight: '700' },
   filterBadge: {
     backgroundColor: Colors.border,
     borderRadius: 10,
@@ -468,7 +468,7 @@ const styles = StyleSheet.create({
   },
   filterBadgeActive: { backgroundColor: Colors.accent },
   filterBadgeText: { fontSize: 10, color: Colors.textSecondary, fontWeight: '700' },
-  filterBadgeTextActive: { color: '#fff' },
+  filterBadgeTextActive: { color: '#E6EDF3' },
 
   empty: { alignItems: 'center', paddingVertical: 60, gap: 12 },
   emptyTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },

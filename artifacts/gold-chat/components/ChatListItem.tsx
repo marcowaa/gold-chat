@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   initials: {
-    color: '#FFFFFF',
+    color: '#E6EDF3',
     fontSize: 18,
     fontWeight: '700',
   },
@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   unreadText: {
-    color: '#FFFFFF',
+    color: '#E6EDF3',
     fontSize: 12,
     fontWeight: '700',
   },

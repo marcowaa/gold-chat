@@ -8,6 +8,7 @@ import {
 } from '@/types';
 import { generateId } from './id';
 import { calculateHashtagTotals } from './gold';
+export { calculateHashtagTotals };
 
 // ============================================================================
 // Parse hashtag from text

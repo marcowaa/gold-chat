@@ -13,6 +13,15 @@ export const StorageKeys = {
   PROJECTS: '@goldchat/projects',
   GOLD_PURCHASES: '@goldchat/gold_purchases',
   MANUFACTURERS: '@goldchat/manufacturers',
+  TRADER_REQUESTS: '@goldchat/trader_requests',
+  GOLD_SALES: '@goldchat/gold_sales',
+  PORTFOLIO: '@goldchat/portfolio',
+  PRICE_ALERTS: '@goldchat/price_alerts',
+  NEWS: '@goldchat/news',
+  AUDITS: '@goldchat/audits',
+  ADMIN_CONFIG: '@goldchat/admin_config',
+  IS_ADMIN: '@goldchat/is_admin',
+  INVITATIONS: '@goldchat/invitations',
 } as const;
 
 export async function getItem<T>(key: string): Promise<T | null> {

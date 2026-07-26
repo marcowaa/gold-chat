@@ -20,6 +20,7 @@ import { HashtagPicker } from '@/components/HashtagPicker';
 import { HashtagTable } from '@/components/HashtagTable';
 import { InvoiceMessage } from '@/components/InvoiceMessage';
 import { MessageBubble } from '@/components/MessageBubble';
+import { AccountantAssistant } from '@/components/AccountantAssistant';
 import { useApp } from '@/context/AppContext';
 import { Colors } from '../../constants/colors';
 import { ChatAccount, HashtagAccount, Message } from '../../types';
@@ -59,6 +60,7 @@ export default function ChatScreen() {
   } = useApp();
   const [text, setText] = useState('');
   const [showCalc, setShowCalc] = useState(false);
+  const [showAccountant, setShowAccountant] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   const [showAccountPicker, setShowAccountPicker] = useState(false);
   const [showCreateAccount, setShowCreateAccount] = useState(false);
@@ -77,32 +79,76 @@ export default function ChatScreen() {
     if (id) markChatRead(id);
   }, [id, markChatRead]);
 
-  const showCalculator =
-    user?.type === 'gold_buyer' && chat?.contactType === 'gold_trader' ||
-    user?.type === 'gold_trader' && chat?.contactType === 'gold_buyer';
+  const showCalculator = user?.type === 'gold_trader' || chat?.contactType === 'gold_trader';
 
   const handleSend = useCallback(async () => {
     const t = text.trim();
     if (!t || !id) return;
+
+    // Check if input is a hashtag (#something)
+    if (t.startsWith('#')) {
+      const tag = t.replace(/^#/, '').trim();
+      if (tag) {
+        // Check if there's already an account with a hashtag matching this tag
+        const existingAccount = accounts.find(a =>
+          a.hashtags.some(h => h.tag === tag)
+        );
+        if (existingAccount) {
+          // Open the existing hashtag table
+          const existingHashtag = existingAccount.hashtags.find(h => h.tag === tag)!;
+          setSelectedAccount(existingAccount);
+          setSelectedHashtag(existingHashtag);
+          setText('');
+          return;
+        }
+        // No existing — create a new account + hashtag
+        const accountName = `حساب #${tag}`;
+        const account = await createChatAccount(id, accountName);
+        await addHashtagToAccount(id, account.id, tag);
+        await sendMessage(id, `#${tag} — ${accountName}`, 'hashtag');
+        // Re-fetch the updated account with the new hashtag
+        const updatedAccounts = getChatAccounts(id);
+        const updatedAccount = updatedAccounts.find(a => a.id === account.id);
+        if (updatedAccount && updatedAccount.hashtags.length > 0) {
+          setSelectedAccount(updatedAccount);
+          setSelectedHashtag(updatedAccount.hashtags[updatedAccount.hashtags.length - 1]);
+        } else {
+          setSelectedAccount(account);
+          setSelectedHashtag(null);
+        }
+        setText('');
+        return;
+      }
+    }
+
+    // Normal text message
     await sendMessage(id, t);
     setText('');
-    setShowAccountPicker(false);
-  }, [text, id, sendMessage]);
+  }, [text, id, sendMessage, accounts, createChatAccount, addHashtagToAccount, getChatAccounts]);
 
   async function handleCreateAccount() {
     if (!newAccountName.trim() || !id) return;
     const account = await createChatAccount(id, newAccountName.trim());
+    let createdHashtag = null;
     if (newHashtagTag.trim()) {
       const tag = newHashtagTag.trim().replace('#', '');
       await addHashtagToAccount(id, account.id, tag);
-      await sendMessage(id, `إنشاء حساب: ${newAccountName.trim()} — #${tag}`, 'hashtag');
+      await sendMessage(id, `#${tag} — ${newAccountName.trim()}`, 'hashtag');
+      // Find the hashtag we just created (it was added by addHashtagToAccount)
+      const updatedAccounts = getChatAccounts(id);
+      const updatedAccount = updatedAccounts.find(a => a.id === account.id);
+      if (updatedAccount) {
+        createdHashtag = updatedAccount.hashtags.find(h => h.tag === tag) ?? null;
+        setSelectedAccount(updatedAccount);
+        if (createdHashtag) setSelectedHashtag(createdHashtag);
+      }
     } else {
       await sendMessage(id, `إنشاء حساب: ${newAccountName.trim()}`, 'hashtag');
+      setSelectedAccount(account);
     }
     setNewAccountName('');
     setNewHashtagTag('');
     setShowCreateAccount(false);
-    setSelectedAccount(account);
   }
 
   async function handleSelectAccount(account: ChatAccount) {
@@ -287,7 +333,7 @@ export default function ChatScreen() {
           </Pressable>
           <TextInput
             style={styles.input}
-            placeholder="اكتب رسالة..."
+            placeholder="اكتب رسالة... أو #هاشتاج للحسابات"
             placeholderTextColor={Colors.placeholder}
             value={text}
             onChangeText={setText}
@@ -306,6 +352,10 @@ export default function ChatScreen() {
                 <Text style={styles.accountBadgeCountText}>{accounts.length}</Text>
               </View>
             )}
+          </Pressable>
+          {/* Accountant button — always visible */}
+          <Pressable style={styles.accountantBtn} onPress={() => setShowAccountant(true)}>
+            <MaterialIcons name="analytics" size={22} color={Colors.accent} />
           </Pressable>
           {showCalculator && (
             <Pressable style={styles.calcBtn} onPress={() => setShowCalc(true)}>
@@ -447,6 +497,14 @@ export default function ChatScreen() {
       )}
 
       <GoldCalculatorSheet visible={showCalc} chatId={id} onClose={() => setShowCalc(false)} />
+
+      {/* Accountant Assistant — available in all chats */}
+      <AccountantAssistant
+        visible={showAccountant}
+        accounts={accounts}
+        chatName={chat?.contactName ?? ''}
+        onClose={() => setShowAccountant(false)}
+      />
     </View>
   );
 }
@@ -464,7 +522,7 @@ const styles = StyleSheet.create({
   },
   headerAvatarText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   headerInfo: { flex: 1, alignItems: 'flex-end' },
-  headerName: { fontSize: 16, fontWeight: '700', color: Colors.textInverse },
+  headerName: { fontSize: 16, fontWeight: '700', color: Colors.textPrimary },
   verifiedRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 3, marginTop: 1 },
   verifiedText: { fontSize: 11, color: Colors.accent },
 
@@ -549,6 +607,12 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.accentLight,
     alignItems: 'center', justifyContent: 'center',
   },
+  accountantBtn: {
+    width: 42, height: 42, borderRadius: 21,
+    backgroundColor: Colors.accentGlow,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: Colors.accentDark + '40',
+  },
   input: {
     flex: 1, backgroundColor: Colors.inputBg, borderRadius: 22,
     paddingHorizontal: 16, paddingVertical: 10, fontSize: 15,
@@ -571,7 +635,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center', justifyContent: 'center',
   },
-  modalTitle: { fontSize: 17, fontWeight: '700', color: Colors.textInverse },
+  modalTitle: { fontSize: 17, fontWeight: '700', color: Colors.textPrimary },
   addBtn: {
     width: 38, height: 38, borderRadius: 19,
     backgroundColor: 'rgba(255,255,255,0.15)',

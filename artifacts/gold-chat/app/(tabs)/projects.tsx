@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primary,
     paddingHorizontal: 16, paddingVertical: 14,
   },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textInverse },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
   addBtn: {
     width: 40, height: 40, borderRadius: 20,
     backgroundColor: 'rgba(255,255,255,0.1)',
@@ -238,5 +238,5 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.accent, borderRadius: 24,
     paddingHorizontal: 24, paddingVertical: 12,
   },
-  emptyBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  emptyBtnText: { color: '#0B0F14', fontSize: 15, fontWeight: '700' },
 });

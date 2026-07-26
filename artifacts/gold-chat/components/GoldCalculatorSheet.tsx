@@ -98,7 +98,7 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
         chatId,
         currentUserId: user?.id ?? '',
         currentUserName: user?.name ?? '',
-        currentUserType: user?.type ?? 'gold_buyer',
+        currentUserType: (user?.type ?? 'businessman') as 'businessman' | 'gold_trader',
         contactId: '',
         contactName: '',
         goldKarat: karat as '18k' | '21k' | '24k',
@@ -118,10 +118,10 @@ export function GoldCalculatorSheet({ visible, chatId, onClose }: Props) {
         mfgCost: mfgNum,
         createdAt: Date.now(),
       };
-      const txId = await addTransaction(txData);
-      if (txId) {
+      const txResult = await addTransaction(txData);
+      if (txResult) {
         const label = isTrader ? 'توثيق بيع' : 'توثيق شراء';
-        await sendMessage(chatId, label, 'gold_purchase');
+        await sendMessage(chatId, label, 'gold_purchase', undefined, txResult.id);
       }
       onClose();
     } catch (e) {
@@ -399,7 +399,7 @@ const styles = StyleSheet.create({
   },
   quickWeightActive: { backgroundColor: Colors.accent, borderColor: Colors.accent },
   quickWeightText: { fontSize: 13, color: Colors.textSecondary, fontWeight: '600' },
-  quickWeightTextActive: { color: '#fff' },
+  quickWeightTextActive: { color: '#E6EDF3' },
 
   traderSection: {
     backgroundColor: Colors.profitBg,
@@ -429,7 +429,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse', alignItems: 'center', gap: 8,
     backgroundColor: 'rgba(0,0,0,0.5)', padding: 12,
   },
-  retakeText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  retakeText: { color: '#0B0F14', fontSize: 14, fontWeight: '600' },
 
   breakdown: {
     backgroundColor: Colors.background,
@@ -467,7 +467,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   docBtnDisabled: { opacity: 0.5 },
-  docBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  docBtnText: { fontSize: 16, fontWeight: '700', color: '#E6EDF3' },
   calcOnlyNote: {
     flexDirection: 'row-reverse', alignItems: 'center', gap: 8,
     justifyContent: 'center', paddingVertical: 12,

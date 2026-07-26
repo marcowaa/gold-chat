@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: Colors.accent,
   },
-  avatarText: { color: '#fff', fontSize: 30, fontWeight: '700' },
+  avatarText: { color: '#0B0F14', fontSize: 30, fontWeight: '700' },
   avatarBadge: {
     position: 'absolute',
     bottom: 0,
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  userName: { fontSize: 22, fontWeight: '700', color: Colors.textInverse, marginBottom: 6 },
+  userName: { fontSize: 22, fontWeight: '700', color: Colors.textPrimary, marginBottom: 6 },
   roleBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -332,9 +332,9 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     marginBottom: 6,
   },
-  roleText: { fontSize: 13, color: 'rgba(255,255,255,0.7)', fontWeight: '500' },
+  roleText: { fontSize: 13, color: 'rgba(11,15,20,0.7)', fontWeight: '500' },
   roleTextTrader: { color: Colors.accent, fontWeight: '700' },
-  phone: { fontSize: 13, color: 'rgba(255,255,255,0.5)' },
+  phone: { fontSize: 13, color: 'rgba(11,15,20,0.5)' },
 
   section: { paddingHorizontal: 16, paddingTop: 20 },
   sectionTitle: { fontSize: 14, fontWeight: '700', color: Colors.textPrimary, textAlign: 'right', marginBottom: 10 },
@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
   editActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   cancelLink: { fontSize: 14, color: Colors.textMuted },
   saveBtn: { backgroundColor: Colors.accent, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 6 },
-  saveBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  saveBtnText: { color: '#0B0F14', fontSize: 13, fontWeight: '700' },
 
   tipsHeader: { flexDirection: 'row-reverse', alignItems: 'center', gap: 8, marginBottom: 8 },
   tipsCard: {

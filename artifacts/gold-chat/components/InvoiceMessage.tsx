@@ -28,7 +28,7 @@ export function InvoiceMessage({ entry, isSent, onPress }: Props) {
               <MaterialIcons name={isDebit ? 'receipt' : 'payments'} size={14} color={accentColor} />
               <Text style={[styles.typeText, { color: accentColor }]}>{getEntryLabel(entry)}</Text>
             </View>
-            <Text style={[styles.date, { color: isSent ? 'rgba(255,255,255,0.6)' : Colors.textMuted }]}>
+            <Text style={[styles.date, { color: isSent ? 'rgba(11,15,20,0.6)' : Colors.textMuted }]}>
               {formatShortDate(entry.createdAt)}
             </Text>
           </View>
@@ -40,15 +40,15 @@ export function InvoiceMessage({ entry, isSent, onPress }: Props) {
               {formatCurrency(entry.amount)}
             </Text>
             <Text style={[styles.directionLabel, {
-              color: isSent ? 'rgba(255,255,255,0.5)' : Colors.textMuted,
+              color: isSent ? 'rgba(11,15,20,0.5)' : Colors.textMuted,
               backgroundColor: isSent ? 'rgba(255,255,255,0.1)' : Colors.surfaceAlt,
             }]}>
               {isDebit ? 'مدين' : 'دائن'}
             </Text>
           </View>
           <View style={[styles.footer, { borderTopColor: isSent ? 'rgba(255,255,255,0.15)' : Colors.border }]}>
-            <MaterialIcons name="open-in-new" size={11} color={isSent ? 'rgba(255,255,255,0.5)' : Colors.textMuted} />
-            <Text style={[styles.footerText, { color: isSent ? 'rgba(255,255,255,0.5)' : Colors.textMuted }]}>
+            <MaterialIcons name="open-in-new" size={11} color={isSent ? 'rgba(11,15,20,0.5)' : Colors.textMuted} />
+            <Text style={[styles.footerText, { color: isSent ? 'rgba(11,15,20,0.5)' : Colors.textMuted }]}>
               عرض التفاصيل
             </Text>
           </View>

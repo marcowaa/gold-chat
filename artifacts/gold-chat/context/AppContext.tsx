@@ -7,14 +7,21 @@ import React, {
   type ReactNode,
 } from 'react';
 import type {
+  AdminConfig,
   Chat,
   ChatAccount,
   Contact,
   GoldPrices,
   GoldPurchase,
   GoldManufacturer,
+  GoldSale,
+  GroupInvitation,
+  GroupMember,
+  InventoryAudit,
   Message,
+  NewsArticle,
   Project,
+  TraderVerificationRequest,
   Transaction,
   User,
   WorkGroup,
@@ -44,7 +51,7 @@ interface AppContextType {
   messages: Record<string, Message[]>;
   addContact: (contact: Omit<Contact, 'id'>) => Promise<Contact>;
   createChat: (contact: Contact) => Promise<Chat>;
-  sendMessage: (chatId: string, content: string, type?: Message['type'], hashtagId?: string) => Promise<Message>;
+  sendMessage: (chatId: string, content: string, type?: Message['type'], hashtagId?: string, transactionId?: string) => Promise<Message>;
   markChatRead: (chatId: string) => Promise<void>;
   getChatById: (chatId: string) => Chat | undefined;
 
@@ -64,9 +71,19 @@ interface AppContextType {
   workGroups: WorkGroup[];
   projects: Project[];
   createWorkGroup: (name: string, description?: string, parentGroupId?: string) => Promise<WorkGroup>;
-  addGroupMember: (groupId: string, userId: string, username: string, roleLabel: string) => Promise<void>;
+  addGroupMember: (groupId: string, userId: string, username: string, phone: string, roleLabel: string) => Promise<void>;
   createProject: (name: string, workGroupId: string, estimatedCapital: number) => Promise<Project>;
   updateProjectCapital: (projectId: string, capital: number) => Promise<void>;
+
+  // Group chat (auto-created with project)
+  createGroupChat: (groupId: string, groupName: string, members: GroupMember[]) => Promise<Chat>;
+  getGroupChat: (groupId: string) => Chat | undefined;
+
+  // Invitations
+  invitations: GroupInvitation[];
+  sendInvitation: (groupId: string, groupName: string, inviteePhone: string, roleLabel: string) => Promise<void>;
+  respondToInvitation: (invitationId: string, accept: boolean) => Promise<void>;
+  getPendingInvitations: () => GroupInvitation[];
 
   // Gold
   transactions: Transaction[];
@@ -80,6 +97,23 @@ interface AppContextType {
   updateGoldPurchasePrice: (purchaseId: string, currentPricePerGram: number) => Promise<void>;
   addManufacturer: (name: string, defaultManufacturingCost: number) => Promise<void>;
   getTransactionById: (id: string) => Transaction | undefined;
+
+  // Gold trader verification
+  traderRequests: TraderVerificationRequest[];
+  submitTraderRequest: (data: { shopName: string; shopAddress: string; license: string }) => Promise<void>;
+  approveTraderRequest: (requestId: string, adminNotes?: string) => Promise<void>;
+  rejectTraderRequest: (requestId: string, adminNotes?: string) => Promise<void>;
+
+  // Gold sales
+  goldSales: GoldSale[];
+  confirmGoldSale: (saleId: string) => Promise<void>;
+
+  // Inventory audits
+  audits: InventoryAudit[];
+
+  // Admin config
+  adminConfig: AdminConfig;
+  updateAdminConfig: (config: Partial<AdminConfig>) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -96,12 +130,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [goldPurchases, setGoldPurchases] = useState<GoldPurchase[]>([]);
   const [manufacturers, setManufacturers] = useState<GoldManufacturer[]>([]);
+  const [traderRequests, setTraderRequests] = useState<TraderVerificationRequest[]>([]);
+  const [goldSales, setGoldSales] = useState<GoldSale[]>([]);
+  const [audits, setAudits] = useState<InventoryAudit[]>([]);
+  const [adminConfig, setAdminConfig] = useState<AdminConfig>({ encryptionEnabled: true });
+  const [invitations, setInvitations] = useState<GroupInvitation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Load all from storage
   useEffect(() => {
     async function load() {
-      const [u, c, ch, m, t, gp, ca, wg, pj, gpur, mf] = await Promise.all([
+      const [u, c, ch, m, t, gp, ca, wg, pj, gpur, mf, tr, gs, au, ac, inv] = await Promise.all([
         getItem<User>(StorageKeys.USER),
         getItem<Contact[]>(StorageKeys.CONTACTS),
         getItem<Chat[]>(StorageKeys.CHATS),
@@ -113,6 +152,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         getItem<Project[]>(StorageKeys.PROJECTS),
         getItem<GoldPurchase[]>(StorageKeys.GOLD_PURCHASES),
         getItem<GoldManufacturer[]>(StorageKeys.MANUFACTURERS),
+        getItem<TraderVerificationRequest[]>(StorageKeys.TRADER_REQUESTS),
+        getItem<GoldSale[]>(StorageKeys.GOLD_SALES),
+        getItem<InventoryAudit[]>(StorageKeys.AUDITS),
+        getItem<AdminConfig>(StorageKeys.ADMIN_CONFIG),
+        getItem<GroupInvitation[]>(StorageKeys.INVITATIONS),
       ]);
       if (u) setUserState(u);
       if (c) setContacts(c);
@@ -125,6 +169,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (pj) setProjects(pj);
       if (gpur) setGoldPurchases(gpur);
       if (mf) setManufacturers(mf);
+      if (tr) setTraderRequests(tr);
+      if (gs) setGoldSales(gs);
+      if (au) setAudits(au);
+      if (ac) setAdminConfig(ac);
+      if (inv) setInvitations(inv);
       setIsLoading(false);
     }
     load();
@@ -142,6 +191,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setGoldPricesState(DEFAULT_GOLD_PRICES);
     setChatAccounts([]); setWorkGroups([]); setProjects([]);
     setGoldPurchases([]); setManufacturers([]);
+    setTraderRequests([]); setGoldSales([]); setAudits([]);
     await Promise.all([
       setItem(StorageKeys.USER, null),
       setItem(StorageKeys.CONTACTS, []),
@@ -153,6 +203,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setItem(StorageKeys.PROJECTS, []),
       setItem(StorageKeys.GOLD_PURCHASES, []),
       setItem(StorageKeys.MANUFACTURERS, []),
+      setItem(StorageKeys.TRADER_REQUESTS, []),
+      setItem(StorageKeys.GOLD_SALES, []),
+      setItem(StorageKeys.AUDITS, []),
     ]);
   }, []);
 
@@ -193,6 +246,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     content: string,
     type: Message['type'] = 'text',
     hashtagId?: string,
+    transactionId?: string,
   ): Promise<Message> => {
     const msg: Message = {
       id: generateId(),
@@ -202,6 +256,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       type,
       content,
       hashtagId,
+      transactionId,
       timestamp: Date.now(),
       status: 'sent',
     };
@@ -340,14 +395,125 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return group;
   }, [workGroups, user]);
 
-  const addGroupMember = useCallback(async (groupId: string, userId: string, username: string, roleLabel: string) => {
+  const addGroupMember = useCallback(async (groupId: string, userId: string, username: string, phone: string, roleLabel: string) => {
+    const member: GroupMember = {
+      id: generateId(), userId, username, phone, roleLabel,
+      status: 'invited', addedAt: Date.now(),
+    };
     const updated = workGroups.map(g => {
       if (g.id !== groupId) return g;
-      return { ...g, members: [...g.members, { id: generateId(), userId, username, roleLabel, addedAt: Date.now() }] };
+      return { ...g, members: [...g.members, member] };
     });
     setWorkGroups(updated);
     await setItem(StorageKeys.WORKGROUPS, updated);
   }, [workGroups]);
+
+  // Create group chat when project is created
+  const createGroupChat = useCallback(async (groupId: string, groupName: string, members: GroupMember[]): Promise<Chat> => {
+    // Build the group chat object
+    const groupChat: Chat = {
+      id: generateId(),
+      contactId: groupId,
+      contactName: groupName,
+      contactType: 'businessman',
+      contactVerified: false,
+      lastMessage: `تم إنشاء مجموعة "${groupName}"`,
+      lastMessageTime: Date.now(),
+      lastMessageStatus: 'sent',
+      unreadCount: 0,
+      createdAt: Date.now(),
+      isGroup: true,
+      groupId,
+      groupName,
+      groupMembers: members,
+    };
+
+    // Use functional updates to avoid stale state
+    let created = groupChat;
+    setChats(prev => {
+      // Check if already exists
+      const existing = prev.find(c => c.isGroup && c.groupId === groupId);
+      if (existing) {
+        created = existing;
+        return prev;
+      }
+      const updated = [groupChat, ...prev];
+      setItem(StorageKeys.CHATS, updated);
+      return updated;
+    });
+
+    // Send system message
+    const sysMsg: Message = {
+      id: generateId(),
+      chatId: created.id,
+      senderId: 'system',
+      senderName: 'النظام',
+      type: 'system',
+      content: `تم إنشاء مجموعة "${groupName}" — ${members.length} عضو`,
+      timestamp: Date.now(),
+    };
+    setMessages(prev => {
+      if (prev[created.id]) return prev; // already has messages
+      const updated = { ...prev, [created.id]: [sysMsg] };
+      setItem(StorageKeys.MESSAGES, updated);
+      return updated;
+    });
+
+    return created;
+  }, []);
+
+  const getGroupChat = useCallback((groupId: string) =>
+    chats.find(c => c.isGroup && c.groupId === groupId), [chats]);
+
+  // Invitations
+  const sendInvitation = useCallback(async (groupId: string, groupName: string, inviteePhone: string, roleLabel: string) => {
+    const inv: GroupInvitation = {
+      id: generateId(),
+      groupId, groupName,
+      inviterId: user?.id ?? '',
+      inviterName: user?.name ?? '',
+      inviteePhone,
+      roleLabel,
+      status: 'pending',
+      createdAt: Date.now(),
+    };
+    const updated = [...invitations, inv];
+    setInvitations(updated);
+    await setItem(StorageKeys.INVITATIONS, updated);
+  }, [invitations, user]);
+
+  const respondToInvitation = useCallback(async (invitationId: string, accept: boolean) => {
+    const updated = invitations.map(inv =>
+      inv.id === invitationId
+        ? { ...inv, status: accept ? 'accepted' as const : 'declined' as const, respondedAt: Date.now() }
+        : inv
+    );
+    setInvitations(updated);
+    await setItem(StorageKeys.INVITATIONS, updated);
+
+    if (accept) {
+      // Find the invitation and update member status
+      const inv = updated.find(i => i.id === invitationId);
+      if (inv) {
+        const wgUpdated = workGroups.map(g => {
+          if (g.id !== inv.groupId) return g;
+          return {
+            ...g,
+            members: g.members.map(m =>
+              m.phone === inv.inviteePhone
+                ? { ...m, status: 'accepted' as const }
+                : m
+            ),
+          };
+        });
+        setWorkGroups(wgUpdated);
+        await setItem(StorageKeys.WORKGROUPS, wgUpdated);
+      }
+    }
+  }, [invitations, workGroups]);
+
+  const getPendingInvitations = useCallback(() =>
+    invitations.filter(i => i.status === 'pending'), [invitations]);
 
   const createProject = useCallback(async (name: string, workGroupId: string, estimatedCapital: number): Promise<Project> => {
     const project: Project = {
@@ -417,6 +583,81 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const getTransactionById = useCallback((id: string) => transactions.find(t => t.id === id), [transactions]);
 
+  // ===================== Trader Verification =====================
+  const submitTraderRequest = useCallback(async (data: { shopName: string; shopAddress: string; license: string }) => {
+    if (!user) return;
+    const req: TraderVerificationRequest = {
+      id: generateId(),
+      userId: user.id,
+      name: user.name,
+      phone: user.phone,
+      username: user.username,
+      shopName: data.shopName,
+      shopAddress: data.shopAddress,
+      license: data.license,
+      status: 'pending',
+      submittedAt: Date.now(),
+    };
+    const updated = [...traderRequests, req];
+    setTraderRequests(updated);
+    await setItem(StorageKeys.TRADER_REQUESTS, updated);
+    // Update user's traderStatus to pending
+    const updatedUser = { ...user, traderStatus: 'pending' as const, traderShopName: data.shopName, traderShopAddress: data.shopAddress, traderLicense: data.license };
+    setUserState(updatedUser);
+    await setItem(StorageKeys.USER, updatedUser);
+  }, [user, traderRequests]);
+
+  const approveTraderRequest = useCallback(async (requestId: string, adminNotes?: string) => {
+    const req = traderRequests.find(r => r.id === requestId);
+    if (!req) return;
+    const updated = traderRequests.map(r => r.id === requestId ? { ...r, status: 'approved' as const, reviewedAt: Date.now(), adminNotes } : r);
+    setTraderRequests(updated);
+    await setItem(StorageKeys.TRADER_REQUESTS, updated);
+    // If this is the current user, update their type
+    if (user && req.userId === user.id) {
+      const updatedUser = { ...user, type: 'gold_trader' as const, isVerified: true, traderStatus: 'approved' as const, traderApprovedAt: Date.now(), traderTotalGoldWeight: 0 };
+      setUserState(updatedUser);
+      await setItem(StorageKeys.USER, updatedUser);
+    }
+  }, [traderRequests, user]);
+
+  const rejectTraderRequest = useCallback(async (requestId: string, adminNotes?: string) => {
+    const updated = traderRequests.map(r => r.id === requestId ? { ...r, status: 'rejected' as const, reviewedAt: Date.now(), adminNotes } : r);
+    setTraderRequests(updated);
+    await setItem(StorageKeys.TRADER_REQUESTS, updated);
+    const req = traderRequests.find(r => r.id === requestId);
+    if (user && req?.userId === user.id) {
+      const updatedUser = { ...user, traderStatus: 'rejected' as const };
+      setUserState(updatedUser);
+      await setItem(StorageKeys.USER, updatedUser);
+    }
+  }, [traderRequests, user]);
+
+  // ===================== Gold Sales =====================
+  const confirmGoldSale = useCallback(async (saleId: string) => {
+    const updated = goldSales.map(s => {
+      if (s.id !== saleId) return s;
+      return { ...s, status: 'completed' as const, traderConfirmedAt: Date.now() };
+    });
+    setGoldSales(updated);
+    await setItem(StorageKeys.GOLD_SALES, updated);
+    // Decrease trader's gold weight
+    const sale = goldSales.find(s => s.id === saleId);
+    if (sale && user) {
+      const newWeight = Math.max(0, (user.traderTotalGoldWeight ?? 0) - sale.weight);
+      const updatedUser = { ...user, traderTotalGoldWeight: newWeight };
+      setUserState(updatedUser);
+      await setItem(StorageKeys.USER, updatedUser);
+    }
+  }, [goldSales, user]);
+
+  // ===================== Admin Config =====================
+  const updateAdminConfig = useCallback(async (config: Partial<AdminConfig>) => {
+    const updated = { ...adminConfig, ...config };
+    setAdminConfig(updated);
+    await setItem(StorageKeys.ADMIN_CONFIG, updated);
+  }, [adminConfig]);
+
   return (
     <AppContext.Provider
       value={{
@@ -426,9 +667,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         addHashtagToAccount, getAccountHashtags, getAllChatHashtags,
         addHashtagEntry, settleHashtag, addHashtagComment, addEntryComment,
         workGroups, projects, createWorkGroup, addGroupMember, createProject, updateProjectCapital,
+        createGroupChat, getGroupChat,
+        invitations, sendInvitation, respondToInvitation, getPendingInvitations,
         transactions, goldPrices, goldPurchases, manufacturers,
         updateGoldPrices, addTransaction, updateTransactionStatus,
         addGoldPurchase, updateGoldPurchasePrice, addManufacturer, getTransactionById,
+        traderRequests, submitTraderRequest, approveTraderRequest, rejectTraderRequest,
+        goldSales, confirmGoldSale,
+        audits,
+        adminConfig, updateAdminConfig,
       }}
     >
       {children}

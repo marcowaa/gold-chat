@@ -20,24 +20,33 @@ function TabIcon({ name, color, size, label, focused }: TabIconProps) {
         fontSize: 10,
         color,
         marginTop: 2,
-        fontWeight: focused ? '600' : '400',
+        fontWeight: focused ? '700' : '500',
         fontFamily: 'System',
       }}>{label}</Text>
+      {focused && <View style={styles.activeDot} />}
     </View>
   );
 }
 
+const styles = {
+  activeDot: {
+    width: 4, height: 4, borderRadius: 2,
+    backgroundColor: Colors.accent, marginTop: 3,
+  },
+};
+
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
-  const tabBarHeight = Platform.OS === 'ios' ? 60 + insets.bottom : 60;
+  const tabBarHeight = Platform.OS === 'ios' ? 56 + insets.bottom : 56;
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: Colors.primary,
-          borderTopWidth: 0,
+          backgroundColor: Colors.tabBar,
+          borderTopWidth: 1,
+          borderTopColor: Colors.border,
           height: tabBarHeight,
           paddingBottom: Platform.OS === 'ios' ? insets.bottom : 8,
           paddingTop: 0,
@@ -53,7 +62,7 @@ export default function TabLayout() {
         name="index"
         options={{
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="chat-bubble" color={color} size={24} label="المحادثات" focused={focused} />
+            <TabIcon name="chat-bubble" color={color} size={22} label="المحادثات" focused={focused} />
           ),
         }}
       />
@@ -61,7 +70,7 @@ export default function TabLayout() {
         name="projects"
         options={{
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="business-center" color={color} size={24} label="المشاريع" focused={focused} />
+            <TabIcon name="business-center" color={color} size={22} label="المشاريع" focused={focused} />
           ),
         }}
       />
@@ -69,7 +78,7 @@ export default function TabLayout() {
         name="gold"
         options={{
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="savings" color={color} size={24} label="ذهبي" focused={focused} />
+            <TabIcon name="diamond" color={color} size={22} label="الذهب" focused={focused} />
           ),
         }}
       />
@@ -77,7 +86,7 @@ export default function TabLayout() {
         name="transactions"
         options={{
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="receipt-long" color={color} size={24} label="السجلات" focused={focused} />
+            <TabIcon name="receipt-long" color={color} size={22} label="السجلات" focused={focused} />
           ),
         }}
       />
@@ -85,7 +94,7 @@ export default function TabLayout() {
         name="profile"
         options={{
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="person" color={color} size={24} label="حسابي" focused={focused} />
+            <TabIcon name="person" color={color} size={22} label="حسابي" focused={focused} />
           ),
         }}
       />

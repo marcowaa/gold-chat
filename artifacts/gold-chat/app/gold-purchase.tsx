@@ -422,7 +422,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse', alignItems: 'center', gap: 8,
     backgroundColor: 'rgba(0,0,0,0.5)', padding: 12,
   },
-  retakeText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  retakeText: { color: '#0B0F14', fontSize: 14, fontWeight: '600' },
 
   input: {
     backgroundColor: Colors.inputBg, borderRadius: 12,
@@ -472,7 +472,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.accent, borderRadius: 12,
     paddingVertical: 10, alignItems: 'center',
   },
-  addMfgBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  addMfgBtnText: { color: '#0B0F14', fontSize: 14, fontWeight: '700' },
 
   traderRow: {
     flexDirection: 'row-reverse', alignItems: 'center',
@@ -517,7 +517,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16, marginBottom: 8,
   },
   purchaseBtnDisabled: { opacity: 0.5 },
-  purchaseBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  purchaseBtnText: { fontSize: 16, fontWeight: '700', color: '#E6EDF3' },
   cancelBtn: {
     alignItems: 'center', paddingVertical: 10,
   },

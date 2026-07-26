@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
   },
   selectAllActive: { backgroundColor: Colors.accent },
   selectAllText: { fontSize: 12, fontWeight: '600', color: Colors.accent },
-  selectAllTextActive: { color: '#fff' },
+  selectAllTextActive: { color: '#E6EDF3' },
 
   accountCard: {
     flexDirection: 'row-reverse',

@@ -388,7 +388,7 @@ const styles = StyleSheet.create({
   },
   headerInfo: { flex: 1, alignItems: 'center' },
   title: { fontSize: 18, fontWeight: '700', color: Colors.accent },
-  subtitle: { fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 2 },
+  subtitle: { fontSize: 12, color: 'rgba(11,15,20,0.6)', marginTop: 2 },
 
   scroll: { flex: 1, padding: 12 },
 
@@ -493,7 +493,7 @@ const styles = StyleSheet.create({
   invoiceBtn: { backgroundColor: Colors.accent },
   payBtn: { backgroundColor: Colors.profitBg, borderWidth: 1, borderColor: Colors.profit },
   settleBtn: { backgroundColor: Colors.profit },
-  actionBtnText: { fontSize: 13, fontWeight: '700', color: '#fff' },
+  actionBtnText: { fontSize: 13, fontWeight: '700', color: '#E6EDF3' },
 
   formSheet: {
     backgroundColor: Colors.surface,
@@ -521,7 +521,7 @@ const styles = StyleSheet.create({
     flex: 1, backgroundColor: Colors.accent, borderRadius: 12,
     paddingVertical: 12, alignItems: 'center',
   },
-  formSubmitText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+  formSubmitText: { fontSize: 14, fontWeight: '700', color: '#E6EDF3' },
 
   immutableNotice: {
     flexDirection: 'row-reverse', alignItems: 'center',

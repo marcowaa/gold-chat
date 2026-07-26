@@ -18,10 +18,11 @@ import { formatCurrency } from '../../utils/gold';
 export default function ProjectDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
-  const { workGroups, projects, createWorkGroup, addGroupMember, updateProjectCapital, user } = useApp();
+  const { workGroups, projects, createWorkGroup, addGroupMember, updateProjectCapital, user, sendInvitation } = useApp();
 
   const [showAddSubGroup, setShowAddSubGroup] = useState(false);
   const [newSubGroupName, setNewSubGroupName] = useState('');
+  const [newMemberPhone, setNewMemberPhone] = useState('');
   const [showAddMember, setShowAddMember] = useState(false);
   const [newMemberRole, setNewMemberRole] = useState('');
   const [showCapitalEdit, setShowCapitalEdit] = useState(false);
@@ -62,8 +63,14 @@ export default function ProjectDetailScreen() {
 
   async function handleAddMember() {
     if (!newMemberRole.trim() || !id) return;
-    await addGroupMember(id, user?.id ?? '', user?.username ?? 'unknown', newMemberRole.trim());
+    // Generate a temp ID for the invited member
+    const memberId = Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+    await addGroupMember(id, memberId, 'pending', newMemberPhone, newMemberRole.trim());
+    if (newMemberPhone.trim()) {
+      await sendInvitation(id, group!.name, newMemberPhone.trim(), newMemberRole.trim());
+    }
     setNewMemberRole('');
+    setNewMemberPhone('');
     setShowAddMember(false);
   }
 
@@ -208,12 +215,21 @@ export default function ProjectDetailScreen() {
             <View style={styles.addBox}>
               <TextInput
                 style={styles.input}
+                value={newMemberPhone}
+                onChangeText={setNewMemberPhone}
+                placeholder="رقم هاتف العضو (01xxxxxxxxx)"
+                placeholderTextColor={Colors.placeholder}
+                keyboardType="phone-pad"
+                textAlign="right"
+                autoFocus
+              />
+              <TextInput
+                style={styles.input}
                 value={newMemberRole}
                 onChangeText={setNewMemberRole}
                 placeholder="التخصص (مثال: مهندس مدني)"
                 placeholderTextColor={Colors.placeholder}
                 textAlign="right"
-                autoFocus
               />
               <View style={styles.addActions}>
                 <Pressable style={styles.cancelBtn} onPress={() => setShowAddMember(false)}>
@@ -234,11 +250,28 @@ export default function ProjectDetailScreen() {
           {group.members.map(m => (
             <View key={m.id} style={styles.memberCard}>
               <View style={styles.memberAvatar}>
-                <MaterialIcons name="person" size={18} color="#fff" />
+                <MaterialIcons name="person" size={18} color={Colors.textPrimary} />
               </View>
               <View style={styles.memberInfo}>
                 <Text style={styles.memberRole}>{m.roleLabel}</Text>
-                <Text style={styles.memberUsername}>@{m.username}</Text>
+                {m.status === 'accepted' && m.username !== 'pending' && (
+                  <Text style={styles.memberUsername}>@{m.username}</Text>
+                )}
+                {m.phone && m.status !== 'accepted' && (
+                  <Text style={styles.memberPhone}>📞 {m.phone}</Text>
+                )}
+                {m.status === 'invited' && (
+                  <View style={styles.memberStatusBadge}>
+                    <MaterialIcons name="hourglass-empty" size={10} color={Colors.warning} />
+                    <Text style={styles.memberStatusText}>مدعو</Text>
+                  </View>
+                )}
+                {m.status === 'accepted' && (
+                  <View style={[styles.memberStatusBadge, { backgroundColor: Colors.successLight }]}>
+                    <MaterialIcons name="check" size={10} color={Colors.success} />
+                    <Text style={[styles.memberStatusText, { color: Colors.success }]}>قبل الدعوة</Text>
+                  </View>
+                )}
               </View>
             </View>
           ))}
@@ -280,7 +313,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 14,
   },
   headerBack: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textInverse },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
 
   capitalCard: {
     backgroundColor: Colors.surface, borderRadius: 16,
@@ -394,4 +427,11 @@ const styles = StyleSheet.create({
   memberRole: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary },
   memberInfo: { flex: 1, alignItems: 'flex-end' },
   memberUsername: { fontSize: 12, color: Colors.accent, marginTop: 2, fontFamily: 'Inter_400Regular' },
+  memberPhone: { fontSize: 12, color: Colors.textSecondary, marginTop: 2 },
+  memberStatusBadge: {
+    flexDirection: 'row-reverse', alignItems: 'center', gap: 3,
+    backgroundColor: Colors.warningLight, borderRadius: 6,
+    paddingHorizontal: 6, paddingVertical: 1, marginTop: 3,
+  },
+  memberStatusText: { fontSize: 9, color: Colors.warning, fontWeight: '600' },
 });

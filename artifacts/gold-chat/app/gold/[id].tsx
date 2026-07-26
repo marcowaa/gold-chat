@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 14,
   },
   headerBack: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textInverse },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
 
   photoContainer: { margin: 16, borderRadius: 14, overflow: 'hidden' },
   photo: { width: '100%', height: 220 },

@@ -24,6 +24,7 @@ import {
   getPhoneContacts,
   phoneContactsToAppContacts,
   requestContactsPermission,
+  isContactsSupported,
 } from '@/utils/phone-contacts';
 
 export default function NewChatScreen() {
@@ -68,6 +69,10 @@ export default function NewChatScreen() {
   }
 
   async function handleImportContacts() {
+    if (!isContactsSupported()) {
+      Alert.alert('غير متاح', 'استيراد جهات الاتصال متاح على الموبايل فقط — أضف جهة اتصال يدوياً');
+      return;
+    }
     setImporting(true);
     try {
       const granted = await requestContactsPermission();
@@ -247,7 +252,7 @@ export default function NewChatScreen() {
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>النوع</Text>
             <View style={styles.typeRow}>
-              {(['businessman', 'gold_trader', 'gold_buyer'] as UserType[]).map((t) => (
+              {(['businessman', 'gold_trader'] as UserType[]).map((t) => (
                 <Pressable
                   key={t}
                   style={[
@@ -261,7 +266,7 @@ export default function NewChatScreen() {
                   onPress={() => setContactType(t)}
                 >
                   <Text style={[styles.typeBtnText, { color: contactType === t ? '#fff' : Colors.foreground }]}>
-                    {t === 'gold_trader' ? 'تاجر ذهب' : t === 'gold_buyer' ? 'مشتري ذهب' : 'رجل أعمال'}
+                    {t === 'gold_trader' ? 'تاجر ذهب' : 'رجل أعمال'}
                   </Text>
                 </Pressable>
               ))}
@@ -311,7 +316,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 6,
   },
-  searchInput: { flex: 1, color: '#fff', fontSize: 14, fontFamily: 'Inter_400Regular' },
+  searchInput: { flex: 1, color: '#E6EDF3', fontSize: 14, fontFamily: 'Inter_400Regular' },
 
   importBanner: {
     flexDirection: 'row-reverse',
@@ -343,7 +348,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: '#fff', fontSize: 17, fontFamily: 'Inter_600SemiBold' },
+  avatarText: { color: '#E6EDF3', fontSize: 17, fontFamily: 'Inter_600SemiBold' },
   contactInfo: { flex: 1, gap: 2, alignItems: 'flex-end' },
   contactNameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   contactName: { fontSize: 15, fontFamily: 'Inter_600SemiBold', color: Colors.foreground },
@@ -401,5 +406,5 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 8,
   },
-  addBtnText: { color: '#fff', fontSize: 16, fontFamily: 'Inter_700Bold' },
+  addBtnText: { color: '#E6EDF3', fontSize: 16, fontFamily: 'Inter_700Bold' },
 });

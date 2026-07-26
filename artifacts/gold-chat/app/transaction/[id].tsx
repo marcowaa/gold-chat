@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   headerBack: { padding: 4 },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textInverse },
+  headerTitle: { fontSize: 18, fontWeight: '700', color: Colors.textPrimary },
 
   scrollContent: { padding: 16, paddingBottom: 120 },
 

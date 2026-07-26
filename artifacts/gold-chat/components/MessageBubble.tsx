@@ -1,6 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Alert, Clipboard, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View, Platform } from 'react-native';
 import { Colors } from '../constants/colors';
 import { Message } from '../types';
 import { formatShortTime } from '../utils/gold';
@@ -12,11 +12,22 @@ interface Props {
 
 function TickIcon({ status }: { status?: string }) {
   if (status === 'read') {
-    return <MaterialIcons name="done-all" size={13} color="rgba(255,255,255,0.9)" />;
+    return <MaterialIcons name="done-all" size={13} color="rgba(11,15,20,0.9)" />;
   } else if (status === 'delivered') {
-    return <MaterialIcons name="done-all" size={13} color="rgba(255,255,255,0.6)" />;
+    return <MaterialIcons name="done-all" size={13} color="rgba(11,15,20,0.6)" />;
   }
-  return <MaterialIcons name="done" size={13} color="rgba(255,255,255,0.6)" />;
+  return <MaterialIcons name="done" size={13} color="rgba(11,15,20,0.6)" />;
+}
+
+async function copyToClipboard(text: string) {
+  if (Platform.OS === 'web') {
+    try { await navigator.clipboard.writeText(text); } catch {}
+    return;
+  }
+  try {
+    const Clipboard = await import('expo-clipboard');
+    await Clipboard.setStringAsync(text);
+  } catch {}
 }
 
 export function MessageBubble({ message, isSent }: Props) {
@@ -44,7 +55,7 @@ export function MessageBubble({ message, isSent }: Props) {
 
   const handleLongPress = () => {
     Alert.alert('رسالة', undefined, [
-      { text: 'نسخ', onPress: () => Clipboard.setString(message.content || '') },
+      { text: 'نسخ', onPress: () => copyToClipboard(message.content || '') },
       { text: 'إلغاء', style: 'cancel' },
     ]);
   };
@@ -60,7 +71,7 @@ export function MessageBubble({ message, isSent }: Props) {
           ]}
         >
           <View style={styles.transactionHeader}>
-            <MaterialIcons name="receipt-long" size={16} color={isSent ? '#fff' : Colors.accent} />
+            <MaterialIcons name="receipt-long" size={16} color={isSent ? '#0B0F14' : Colors.accent} />
             <Text style={[styles.transactionLabel, isSent && styles.transactionLabelSent]}>
               {isSent ? 'توثيق بيع' : 'توثيق شراء'}
             </Text>
@@ -121,7 +132,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end', gap: 3, marginTop: 2,
   },
   timeText: { fontSize: 11 },
-  timeTextSent: { color: 'rgba(255,255,255,0.75)' },
+  timeTextSent: { color: 'rgba(11,15,20,0.75)' },
   timeTextReceived: { color: Colors.textMuted },
   separatorRow: { alignItems: 'center', marginVertical: 10 },
   separatorChip: {
@@ -143,7 +154,7 @@ const styles = StyleSheet.create({
     gap: 6, marginBottom: 4,
   },
   transactionLabel: { fontSize: 14, fontWeight: '700', color: Colors.textSecondary, textAlign: 'right' },
-  transactionLabelSent: { color: '#FFFFFF' },
+  transactionLabelSent: { color: '#E6EDF3' },
   transactionHint: { fontSize: 12, color: Colors.textMuted, textAlign: 'right', marginBottom: 6 },
-  transactionHintSent: { color: 'rgba(255,255,255,0.7)' },
+  transactionHintSent: { color: 'rgba(11,15,20,0.7)' },
 });

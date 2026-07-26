@@ -1,4 +1,4 @@
-import * as Contacts from 'expo-contacts';
+import { Platform } from 'react-native';
 import { Contact } from '@/types';
 import { generateId } from './id';
 
@@ -9,38 +9,61 @@ export interface PhoneContact {
 }
 
 export async function requestContactsPermission(): Promise<boolean> {
-  const { status } = await Contacts.requestPermissionsAsync();
-  return status === 'granted';
+  if (Platform.OS === 'web') {
+    return false;
+  }
+  try {
+    const Contacts = (await import('expo-contacts')).default;
+    const { status } = await Contacts.requestPermissionsAsync();
+    return status === 'granted';
+  } catch {
+    return false;
+  }
 }
 
 export async function getPhoneContacts(): Promise<PhoneContact[]> {
-  const permission = await Contacts.getPermissionsAsync();
-  if (permission.status !== 'granted') {
-    const requested = await Contacts.requestPermissionsAsync();
-    if (requested.status !== 'granted') return [];
+  if (Platform.OS === 'web') {
+    // On web, return empty — feature requires native module
+    return [];
   }
 
-  const { data } = await Contacts.getContactsAsync({
-    fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name],
-    sort: Contacts.SortTypes.FirstName,
-  });
+  try {
+    const Contacts = (await import('expo-contacts')).default;
 
-  const result: PhoneContact[] = [];
-  for (const c of data) {
-    const phones = (c.phoneNumbers ?? [])
-      .map(p => p.number?.replace(/\s/g, '') ?? '')
-      .filter(n => n.length > 0);
-
-    if (phones.length > 0) {
-      result.push({
-        id: c.id,
-        name: c.name ?? c.firstName ?? 'بدون اسم',
-        phoneNumbers: phones,
-      });
+    const permission = await Contacts.getPermissionsAsync();
+    if (permission.status !== 'granted') {
+      const requested = await Contacts.requestPermissionsAsync();
+      if (requested.status !== 'granted') return [];
     }
-  }
 
-  return result;
+    const { data } = await Contacts.getContactsAsync({
+      fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name],
+      sort: Contacts.SortTypes.FirstName,
+    });
+
+    const result: PhoneContact[] = [];
+    for (const c of data) {
+      const phones = (c.phoneNumbers ?? [])
+        .map(p => p.number?.replace(/\s/g, '') ?? '')
+        .filter(n => n.length > 0);
+
+      if (phones.length > 0) {
+        result.push({
+          id: c.id,
+          name: c.name ?? c.firstName ?? 'بدون اسم',
+          phoneNumbers: phones,
+        });
+      }
+    }
+
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+export function isContactsSupported(): boolean {
+  return Platform.OS !== 'web';
 }
 
 export function phoneContactsToAppContacts(

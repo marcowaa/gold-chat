@@ -64,7 +64,7 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
             { backgroundColor: Colors.accent, opacity: pressed ? 0.9 : 1 },
           ]}
         >
-          <Text style={[styles.buttonText, { color: '#fff' }]}>إعادة المحاولة</Text>
+          <Text style={[styles.buttonText, { color: '#E6EDF3' }]}>إعادة المحاولة</Text>
         </Pressable>
       </View>
 
