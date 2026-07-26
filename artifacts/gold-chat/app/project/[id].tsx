@@ -18,7 +18,7 @@ import { formatCurrency } from '../../utils/gold';
 export default function ProjectDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
-  const { workGroups, projects, createWorkGroup, addGroupMember, updateProjectCapital } = useApp();
+  const { workGroups, projects, createWorkGroup, addGroupMember, updateProjectCapital, user } = useApp();
 
   const [showAddSubGroup, setShowAddSubGroup] = useState(false);
   const [newSubGroupName, setNewSubGroupName] = useState('');
@@ -62,7 +62,7 @@ export default function ProjectDetailScreen() {
 
   async function handleAddMember() {
     if (!newMemberRole.trim() || !id) return;
-    await addGroupMember(id, group!.ownerId, newMemberRole.trim());
+    await addGroupMember(id, user?.id ?? '', user?.username ?? 'unknown', newMemberRole.trim());
     setNewMemberRole('');
     setShowAddMember(false);
   }
@@ -228,7 +228,7 @@ export default function ProjectDetailScreen() {
 
           <View style={styles.privacyNote}>
             <MaterialIcons name="lock" size={13} color={Colors.textMuted} />
-            <Text style={styles.privacyText}>الأعضاء يظهرون بأسماء تخصصاتهم فقط</Text>
+            <Text style={styles.privacyText}>الأعضاء يظهرون بأسماء مستخدميهم وتخصصاتهم فقط — الاسم الحقيقي مخفي</Text>
           </View>
 
           {group.members.map(m => (
@@ -236,7 +236,10 @@ export default function ProjectDetailScreen() {
               <View style={styles.memberAvatar}>
                 <MaterialIcons name="person" size={18} color="#fff" />
               </View>
-              <Text style={styles.memberRole}>{m.roleLabel}</Text>
+              <View style={styles.memberInfo}>
+                <Text style={styles.memberRole}>{m.roleLabel}</Text>
+                <Text style={styles.memberUsername}>@{m.username}</Text>
+              </View>
             </View>
           ))}
         </View>
@@ -389,4 +392,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   memberRole: { fontSize: 15, fontWeight: '600', color: Colors.textPrimary },
+  memberInfo: { flex: 1, alignItems: 'flex-end' },
+  memberUsername: { fontSize: 12, color: Colors.accent, marginTop: 2, fontFamily: 'Inter_400Regular' },
 });

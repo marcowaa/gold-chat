@@ -54,9 +54,9 @@ export default function NewProjectScreen() {
       if (capitalNum > 0) {
         await createProject(name.trim(), group.id, capitalNum);
       }
-      // Add members
+      // Add members — use current user's username for anonymity
       for (const m of members) {
-        await addGroupMember(group.id, user?.id ?? generateId(), m.roleLabel);
+        await addGroupMember(group.id, user?.id ?? generateId(), user?.username ?? 'unknown', m.roleLabel);
       }
       Alert.alert('تم', 'تم إنشاء المشروع بنجاح', [
         { text: 'حسناً', onPress: () => router.back() },

@@ -20,6 +20,7 @@ export interface User {
   id: string;
   name: string;
   phone: string;
+  username: string;          // @username (Telegram-style) — used in groups only
   type: UserType;
   isVerified: boolean;
   createdAt: number;
@@ -33,8 +34,11 @@ export interface Contact {
   id: string;
   name: string;
   phone: string;
+  username?: string;         // optional — only if contact has an account
   type: UserType;
   isVerified: boolean;
+  /** whether this contact was imported from phone contacts */
+  fromPhoneBook?: boolean;
 }
 
 // ============================================================================
@@ -178,7 +182,8 @@ export interface HashtagAccount {
 export interface GroupMember {
   id: string;
   userId: string;
-  roleLabel: string;
+  username: string;          // displayed in groups (NOT real name)
+  roleLabel: string;        // "مهندس مدني"، "كهربائي"
   addedAt: number;
 }
 

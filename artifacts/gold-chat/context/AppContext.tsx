@@ -64,7 +64,7 @@ interface AppContextType {
   workGroups: WorkGroup[];
   projects: Project[];
   createWorkGroup: (name: string, description?: string, parentGroupId?: string) => Promise<WorkGroup>;
-  addGroupMember: (groupId: string, userId: string, roleLabel: string) => Promise<void>;
+  addGroupMember: (groupId: string, userId: string, username: string, roleLabel: string) => Promise<void>;
   createProject: (name: string, workGroupId: string, estimatedCapital: number) => Promise<Project>;
   updateProjectCapital: (projectId: string, capital: number) => Promise<void>;
 
@@ -340,10 +340,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return group;
   }, [workGroups, user]);
 
-  const addGroupMember = useCallback(async (groupId: string, userId: string, roleLabel: string) => {
+  const addGroupMember = useCallback(async (groupId: string, userId: string, username: string, roleLabel: string) => {
     const updated = workGroups.map(g => {
       if (g.id !== groupId) return g;
-      return { ...g, members: [...g.members, { id: generateId(), userId, roleLabel, addedAt: Date.now() }] };
+      return { ...g, members: [...g.members, { id: generateId(), userId, username, roleLabel, addedAt: Date.now() }] };
     });
     setWorkGroups(updated);
     await setItem(StorageKeys.WORKGROUPS, updated);
