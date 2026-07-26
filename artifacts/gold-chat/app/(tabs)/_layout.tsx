@@ -1,112 +1,94 @@
-import React from 'react';
-import { Platform, StyleSheet, useColorScheme, View } from 'react-native';
-import { useColors } from '@/hooks/useColors';
-import { MaterialIcons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
-import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Tabs } from 'expo-router';
-import { Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
-import { SymbolView } from 'expo-symbols';
+import { Platform, View, Text } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Colors } from '../../constants/colors';
 
-function NativeTabLayout() {
+type TabIconProps = {
+  name: React.ComponentProps<typeof MaterialIcons>['name'];
+  color: string;
+  size: number;
+  label: string;
+  focused: boolean;
+};
+
+function TabIcon({ name, color, size, label, focused }: TabIconProps) {
   return (
-    <NativeTabs>
-      <NativeTabs.Trigger name="index">
-        <Icon sf={{ default: 'bubble.left.and.bubble.right', selected: 'bubble.left.and.bubble.right.fill' }} />
-        <Label>المحادثات</Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="transactions">
-        <Icon sf={{ default: 'list.bullet.rectangle', selected: 'list.bullet.rectangle.fill' }} />
-        <Label>المعاملات</Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="profile">
-        <Icon sf={{ default: 'person.circle', selected: 'person.circle.fill' }} />
-        <Label>الملف</Label>
-      </NativeTabs.Trigger>
-    </NativeTabs>
+    <View style={{ alignItems: 'center', justifyContent: 'center', paddingTop: 6 }}>
+      <MaterialIcons name={name} size={size} color={color} />
+      <Text style={{
+        fontSize: 10,
+        color,
+        marginTop: 2,
+        fontWeight: focused ? '600' : '400',
+        fontFamily: 'System',
+      }}>{label}</Text>
+    </View>
   );
 }
 
-function ClassicTabLayout() {
-  const colors = useColors();
-  const colorScheme = useColorScheme();
-  const isDark = colorScheme === 'dark';
-  const isIOS = Platform.OS === 'ios';
-  const isWeb = Platform.OS === 'web';
+export default function TabLayout() {
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = Platform.OS === 'ios' ? 60 + insets.bottom : 60;
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.accent,
-        tabBarInactiveTintColor: colors.mutedForeground,
         tabBarStyle: {
-          position: 'absolute',
-          backgroundColor: isIOS ? 'transparent' : colors.card,
-          borderTopWidth: 1,
-          borderTopColor: colors.border,
+          backgroundColor: Colors.primary,
+          borderTopWidth: 0,
+          height: tabBarHeight,
+          paddingBottom: Platform.OS === 'ios' ? insets.bottom : 8,
+          paddingTop: 0,
           elevation: 0,
-          height: isWeb ? 84 : 60,
+          shadowOpacity: 0,
         },
-        tabBarBackground: () =>
-          isIOS ? (
-            <BlurView
-              intensity={100}
-              tint={isDark ? 'dark' : 'systemMaterial'}
-              style={StyleSheet.absoluteFill}
-            />
-          ) : isWeb ? (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.card }]} />
-          ) : null,
-        tabBarLabelStyle: {
-          fontFamily: 'Inter_500Medium',
-          fontSize: 11,
-        },
+        tabBarShowLabel: false,
+        tabBarActiveTintColor: Colors.accent,
+        tabBarInactiveTintColor: Colors.tabBarInactive,
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'المحادثات',
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="bubble.left.and.bubble.right" tintColor={color} size={22} />
-            ) : (
-              <MaterialIcons name="chat" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="chat-bubble" color={color} size={24} label="المحادثات" focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="projects"
+        options={{
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="business-center" color={color} size={24} label="المشاريع" focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="gold"
+        options={{
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="savings" color={color} size={24} label="ذهبي" focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen
         name="transactions"
         options={{
-          title: 'المعاملات',
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="list.bullet.rectangle" tintColor={color} size={22} />
-            ) : (
-              <MaterialIcons name="receipt-long" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="receipt-long" color={color} size={24} label="السجلات" focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'الملف',
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="person.circle" tintColor={color} size={22} />
-            ) : (
-              <MaterialIcons name="person" size={22} color={color} />
-            ),
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="person" color={color} size={24} label="حسابي" focused={focused} />
+          ),
         }}
       />
     </Tabs>
   );
-}
-
-export default function TabLayout() {
-  if (isLiquidGlassAvailable()) {
-    return <NativeTabLayout />;
-  }
-  return <ClassicTabLayout />;
 }

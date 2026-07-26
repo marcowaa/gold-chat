@@ -7,6 +7,11 @@ export const DEFAULT_GOLD_PRICES: GoldPrices = {
   updatedAt: Date.now(),
 };
 
+export const DEFAULT_MANUFACTURERS = [
+  'لازوردي', 'معوض', 'داماس', 'السبيعي', 'الفردان',
+  'الرميزان', 'مجوهرات', 'طيف', 'كارتييه', 'بولغري',
+];
+
 export const GOLD_TYPES = [
   'خاتم', 'سوار', 'قلادة', 'أقراط', 'دبلة', 'تعليقة', 'حلقة', 'كوليه', 'غوايش', 'أخرى',
 ];
@@ -16,6 +21,10 @@ export const KARAT_LABELS: Record<GoldKarat, string> = {
   '21k': 'عيار 21',
   '24k': 'عيار 24',
 };
+
+// ============================================================================
+// Basic gold price calculation
+// ============================================================================
 
 export function calculateGoldPrice(params: {
   weight: number;
@@ -28,6 +37,74 @@ export function calculateGoldPrice(params: {
   const totalPrice = totalGoldPrice + totalManufacturing;
   return { totalGoldPrice, totalManufacturing, totalPrice };
 }
+
+// ============================================================================
+// Full gold purchase calculation (with stamp duty)
+// ============================================================================
+
+export interface GoldPurchaseCalc {
+  weight: number;
+  pricePerGram: number;
+  manufacturingCost: number;
+  stampDuty: number;
+}
+
+export function calculateFullGoldPrice(params: GoldPurchaseCalc) {
+  const { weight, pricePerGram, manufacturingCost, stampDuty } = params;
+  const goldValue = weight * pricePerGram;
+  const totalPaid = goldValue + manufacturingCost + stampDuty;
+  return { goldValue, totalPaid, manufacturingCost, stampDuty };
+}
+
+// ============================================================================
+// Profit / Loss calculation
+// ============================================================================
+
+export interface ProfitLossParams {
+  weight: number;
+  purchasePricePerGram: number;
+  currentPricePerGram: number;
+  manufacturingCost: number;
+  stampDuty: number;
+}
+
+export function calculateProfitLoss(params: ProfitLossParams) {
+  const { weight, purchasePricePerGram, currentPricePerGram, manufacturingCost, stampDuty } = params;
+  const purchaseGoldValue = weight * purchasePricePerGram;
+  const totalCost = purchaseGoldValue + manufacturingCost + stampDuty;
+  const currentValue = weight * currentPricePerGram;
+  const profitLoss = currentValue - totalCost;
+  const profitLossPercent = totalCost > 0 ? (profitLoss / totalCost) * 100 : 0;
+  return {
+    totalCost,
+    currentValue,
+    profitLoss,
+    profitLossPercent,
+  };
+}
+
+export function calculateCurrentValue(weight: number, currentPricePerGram: number): number {
+  return weight * currentPricePerGram;
+}
+
+// ============================================================================
+// Hashtag account calculations
+// ============================================================================
+
+export function calculateHashtagTotals(entries: { amount: number; direction: 'debit' | 'credit' }[]) {
+  const totalDebit = entries
+    .filter(e => e.direction === 'debit')
+    .reduce((sum, e) => sum + e.amount, 0);
+  const totalCredit = entries
+    .filter(e => e.direction === 'credit')
+    .reduce((sum, e) => sum + e.amount, 0);
+  const remaining = totalDebit - totalCredit;
+  return { totalDebit, totalCredit, remaining };
+}
+
+// ============================================================================
+// Formatting
+// ============================================================================
 
 export function formatCurrency(amount: number): string {
   return `${amount.toLocaleString('ar-EG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ج.م`;
@@ -87,7 +164,6 @@ export function getInitials(name: string): string {
     .join('');
 }
 
-/** HH:MM only — used inside message bubbles */
 export function formatShortTime(timestamp: number): string {
   return new Date(timestamp).toLocaleTimeString('ar-EG', {
     hour: '2-digit',
@@ -95,7 +171,6 @@ export function formatShortTime(timestamp: number): string {
   });
 }
 
-/** Label for date separators inside the chat */
 export function formatDaySeparator(timestamp: number): string {
   const date = new Date(timestamp);
   const now = new Date();
@@ -106,7 +181,6 @@ export function formatDaySeparator(timestamp: number): string {
   return date.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-/** Key string YYYY-MM-DD for grouping messages by day */
 export function dayKey(timestamp: number): string {
   const d = new Date(timestamp);
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;

@@ -28,7 +28,7 @@ export default function NewChatScreen() {
   const [mode, setMode] = useState<'list' | 'add'>('list');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [contactType, setContactType] = useState<UserType>('customer');
+  const [contactType, setContactType] = useState<UserType>('businessman');
   const [search, setSearch] = useState('');
 
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
@@ -52,7 +52,7 @@ export default function NewChatScreen() {
       name: name.trim(),
       phone: phone.trim(),
       type: contactType,
-      isVerified: contactType === 'trader',
+      isVerified: contactType === 'gold_trader',
     });
     await handleStart(contact);
   }
@@ -160,7 +160,7 @@ export default function NewChatScreen() {
           <View style={styles.inputGroup}>
             <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>النوع</Text>
             <View style={styles.typeRow}>
-              {(['customer', 'trader'] as UserType[]).map((t) => (
+              {(['businessman', 'gold_trader', 'gold_buyer'] as UserType[]).map((t) => (
                 <Pressable
                   key={t}
                   style={[
@@ -174,7 +174,7 @@ export default function NewChatScreen() {
                   onPress={() => setContactType(t)}
                 >
                   <Text style={[styles.typeBtnText, { color: contactType === t ? '#fff' : colors.foreground }]}>
-                    {t === 'trader' ? 'تاجر ذهب' : 'عميل'}
+                    {t === 'gold_trader' ? 'تاجر ذهب' : t === 'gold_buyer' ? 'مشتري ذهب' : 'رجل أعمال'}
                   </Text>
                 </Pressable>
               ))}

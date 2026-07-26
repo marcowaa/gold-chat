@@ -1,58 +1,85 @@
-const colors = {
-  light: {
-    // Core
-    text: '#2C1810',
-    tint: '#D4AF37',
-    background: '#F5EED8',
-    foreground: '#2C1810',
+// constants/colors.ts
+export const Colors = {
+  // Base
+  background: '#FAF7F2',        // warm off-white main bg
+  surface: '#FFFFFF',           // cards, bubbles
+  surfaceAlt: '#F5EFE6',        // slight warm tint
 
-    // Cards
-    card: '#FFFFFF',
-    cardForeground: '#2C1810',
+  // Brand
+  primary: '#3D2B1F',           // dark espresso brown (headers, tab bar)
+  accent: '#C9A84C',            // refined gold
+  accentLight: '#F0E0A8',       // light gold tint
+  accentDark: '#9E7A28',        // deep gold for pressed states
 
-    // Primary - warm gold
-    primary: '#C9A96E',
-    primaryForeground: '#FFFFFF',
+  // Chat bubbles
+  sentBubble: '#C9A84C',
+  sentBubbleText: '#FFFFFF',
+  receivedBubble: '#FFFFFF',
+  receivedBubbleText: '#1A1A1A',
+  systemMessage: '#EDE0C4',     // day separator bg
 
-    // Secondary
-    secondary: '#F0E8D5',
-    secondaryForeground: '#5A3E28',
+  // Text hierarchy
+  textPrimary: '#1A1A1A',
+  textSecondary: '#6B6B6B',
+  textMuted: '#9E9E9E',
+  textInverse: '#FFFFFF',
 
-    // Muted
-    muted: '#E8DEC8',
-    mutedForeground: '#8B7355',
+  // Status
+  success: '#2E7D32',
+  successLight: '#E8F5E9',
+  warning: '#E65100',
+  warningLight: '#FFF3E0',
+  error: '#C62828',
+  errorLight: '#FFEBEE',
+  info: '#1565C0',
+  infoLight: '#E3F2FD',
 
-    // Accent - bright gold
-    accent: '#D4AF37',
-    accentForeground: '#2C1810',
+  // Transaction status colors
+  purchased: '#1565C0',
+  purchasedBg: '#E3F2FD',
+  returned: '#E65100',
+  returnedBg: '#FFF3E0',
+  resold: '#2E7D32',
+  resoldBg: '#E8F5E9',
 
-    // Destructive
-    destructive: '#EF4444',
-    destructiveForeground: '#FFFFFF',
+  // UI elements
+  border: '#E8DDD0',
+  borderLight: '#F0EAE2',
+  divider: '#EDE0C4',
+  shadow: '#3D2B1F',
 
-    // Borders
-    border: '#DDD0B0',
-    input: '#DDD0B0',
+  // Tab bar
+  tabBar: '#3D2B1F',
+  tabBarActive: '#C9A84C',
+  tabBarInactive: '#8C6B52',
 
-    // Chat-specific
-    sentBubble: '#D4AF37',
-    sentBubbleText: '#FFFFFF',
-    receivedBubble: '#FFFFFF',
-    receivedBubbleText: '#2C1810',
-    chatBg: '#EDE0C4',
+  // Input
+  inputBg: '#F5EFE6',
+  inputBorder: '#DDD0C0',
+  inputText: '#1A1A1A',
+  placeholder: '#A89580',
 
-    // App header (dark rich brown)
-    header: '#3D2B1F',
-    headerText: '#F5E6C0',
+  // Avatar colors (deterministic palette)
+  avatarPalette: [
+    '#8B4513', '#A0522D', '#CD853F', '#D2691E',
+    '#6B4226', '#9E6B3A', '#7B5B3A', '#5C3317',
+    '#B8860B', '#DAA520', '#C19A6B', '#8B7355',
+  ],
 
-    // Semantic
-    success: '#22C55E',
-    profit: '#22C55E',
-    loss: '#EF4444',
-    verified: '#D4AF37',
-  },
+  // Profit/financial
+  profit: '#2E7D32',
+  profitBg: '#E8F5E9',
+  loss: '#C62828',
+  lossBg: '#FFEBEE',
+  neutral: '#5D4037',
+  neutralBg: '#EFEBE9',
 
-  radius: 14,
+  // Aliases for old template code (new-chat, +not-found)
+  header: '#3D2B1F',
+  headerText: '#FFFFFF',
+  foreground: '#1A1A1A',
+  secondary: '#F5EFE6',
+  card: '#FFFFFF',
+  muted: '#9E9E9E',
+  mutedForeground: '#9E9E9E',
 };
-
-export default colors;

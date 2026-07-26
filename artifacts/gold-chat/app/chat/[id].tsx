@@ -1,7 +1,6 @@
 import { MaterialIcons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -15,113 +14,197 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GoldCalculatorSheet } from '@/components/GoldCalculatorSheet';
 import { GoldTransactionCard } from '@/components/GoldTransactionCard';
+import { HashtagPicker } from '@/components/HashtagPicker';
+import { HashtagTable } from '@/components/HashtagTable';
+import { InvoiceMessage } from '@/components/InvoiceMessage';
 import { MessageBubble } from '@/components/MessageBubble';
 import { useApp } from '@/context/AppContext';
-import { useColors } from '@/hooks/useColors';
-import type { Message } from '@/types';
-import { dayKey, formatDaySeparator, getInitials } from '@/utils/gold';
+import { Colors } from '../../constants/colors';
+import { HashtagAccount, Message } from '../../types';
+import { dayKey, formatDaySeparator, formatShortTime } from '../../utils/gold';
+import { parseHashtag, isHashtagInput } from '../../utils/hashtag';
 
-// ── List item types ────────────────────────────────────────────────────────────
 type ListItem =
-  | { kind: 'msg'; message: Message }
-  | { kind: 'date'; label: string; id: string };
+  | { kind: 'message'; message: Message }
+  | { kind: 'separator'; key: string; label: string };
 
-/** Build the FlatList data with date separators injected.
- *  msgs must be sorted newest-first (index 0 = bottom in inverted list).
- *  Separators appear ABOVE each day's messages in the inverted list. */
-function buildListItems(msgs: Message[]): ListItem[] {
+function buildListItems(messages: Message[]): ListItem[] {
+  const sorted = [...messages].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+  );
   const items: ListItem[] = [];
-  for (let i = 0; i < msgs.length; i++) {
-    items.push({ kind: 'msg', message: msgs[i] });
-    const currDay = dayKey(msgs[i].timestamp);
-    const nextDay = msgs[i + 1] ? dayKey(msgs[i + 1].timestamp) : null;
-    if (currDay !== nextDay) {
-      items.push({
-        kind: 'date',
-        label: formatDaySeparator(msgs[i].timestamp),
-        id: `sep-${msgs[i].id}`,
-      });
+  let lastDay: string | null = null;
+  for (const msg of sorted) {
+    const dk = dayKey(msg.timestamp);
+    if (dk !== lastDay) {
+      items.push({ kind: 'separator', key: `sep-${dk}`, label: formatDaySeparator(msg.timestamp) });
+      lastDay = dk;
     }
+    items.push({ kind: 'message', message: msg });
   }
   return items;
 }
 
-/** Colored circle with initials — same palette as ChatListItem */
-function avatarColor(name: string): string {
-  const p = ['#B5860D', '#7B5E2A', '#8B4513', '#A0522D', '#6B4226', '#9B7B3C', '#8B6914'];
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h + name.charCodeAt(i)) % p.length;
-  return p[h];
-}
+const QUICK_REPLIES = ['كم السعر؟', 'متاح؟', 'شكراً', 'تمام', 'بكرة إن شاء الله'];
 
-// ── Component ──────────────────────────────────────────────────────────────────
 export default function ChatScreen() {
-  const colors = useColors();
-  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
   const {
-    user,
-    messages,
-    getChatById,
-    getTransactionById,
-    sendMessage,
-    markChatRead,
+    user, chats, messages, transactions, sendMessage, markChatRead,
+    hashtags, createHashtag, getChatHashtags, addHashtagEntry,
+    settleHashtag, addHashtagComment, addEntryComment,
   } = useApp();
-
   const [text, setText] = useState('');
   const [showCalc, setShowCalc] = useState(false);
-  const inputRef = useRef<TextInput>(null);
+  const [inputFocused, setInputFocused] = useState(false);
+  const [hashtagSuggestions, setHashtagSuggestions] = useState<HashtagAccount[] | null>(null);
+  const [hashtagQuery, setHashtagQuery] = useState('');
+  const [selectedHashtag, setSelectedHashtag] = useState<HashtagAccount | null>(null);
+  const flatListRef = useRef<FlatList>(null);
 
-  const chat = getChatById(id);
-  const chatMessages = messages[id] ?? [];
+  const chat = chats.find(c => c.id === id);
+  const chatMessages = useMemo(() => (messages[id] ?? []), [messages, id]);
+  const listItems = useMemo(() => buildListItems(chatMessages), [chatMessages]);
+  const chatHashtags = useMemo(() => getChatHashtags(id), [getChatHashtags, id]);
 
-  // Mark this chat as read when the screen mounts
   useEffect(() => {
     if (id) markChatRead(id);
-  }, [id]);
+  }, [id, markChatRead]);
 
-  // Gold calculator is only valid for trader↔customer pairs
-  const canDocumentGold =
-    (user?.type === 'customer' && chat?.contactType === 'trader') ||
-    (user?.type === 'trader' && chat?.contactType === 'customer');
+  // Detect hashtag input
+  useEffect(() => {
+    if (isHashtagInput(text)) {
+      const tag = parseHashtag(text);
+      if (tag) {
+        setHashtagQuery(tag);
+        const matching = chatHashtags.filter(h => h.tag === tag);
+        setHashtagSuggestions(matching);
+      } else {
+        setHashtagQuery(text.replace('#', ''));
+        setHashtagSuggestions([]);
+      }
+    } else {
+      setHashtagSuggestions(null);
+      setHashtagQuery('');
+    }
+  }, [text, chatHashtags]);
 
-  const listItems = useMemo(() => buildListItems(chatMessages), [chatMessages]);
+  const showCalculator =
+    user?.type === 'gold_buyer' && chat?.contactType === 'gold_trader' ||
+    user?.type === 'gold_trader' && chat?.contactType === 'gold_buyer';
 
-  async function handleSend() {
-    if (!text.trim() || !user || !chat) return;
-    const content = text.trim();
+  const handleSend = useCallback(async () => {
+    const t = text.trim();
+    if (!t || !id) return;
+
+    // If it's a hashtag, send as hashtag message
+    if (isHashtagInput(t)) {
+      const tag = parseHashtag(t);
+      if (tag) {
+        // Check if there's already an active account for this tag
+        const existing = chatHashtags.find(h => h.tag === tag);
+        if (existing) {
+          await sendMessage(id, t, 'hashtag', existing.id);
+          setSelectedHashtag(existing);
+        } else {
+          const newAccount = await createHashtag(id, tag);
+          await sendMessage(id, t, 'hashtag', newAccount.id);
+          setSelectedHashtag(newAccount);
+        }
+        setText('');
+        setHashtagSuggestions(null);
+        return;
+      }
+    }
+
+    await sendMessage(id, t);
     setText('');
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    await sendMessage(id, user.id, user.name, 'text', content);
+  }, [text, id, sendMessage, chatHashtags, createHashtag]);
+
+  function handleSelectHashtag(account: HashtagAccount) {
+    setSelectedHashtag(account);
+    setText('');
+    setHashtagSuggestions(null);
+  }
+
+  async function handleCreateHashtag(tag: string) {
+    if (!id) return;
+    const account = await createHashtag(id, tag);
+    await sendMessage(id, `#${tag}`, 'hashtag', account.id);
+    setSelectedHashtag(account);
+    setText('');
+    setHashtagSuggestions(null);
+  }
+
+  function getAvatarColor(name: string) {
+    let hash = 0;
+    for (let i = 0; i < (name || '').length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+    return Colors.avatarPalette[Math.abs(hash) % Colors.avatarPalette.length];
   }
 
   function renderItem({ item }: { item: ListItem }) {
-    // Date separator pill
-    if (item.kind === 'date') {
+    if (item.kind === 'separator') {
       return (
-        <View style={styles.dateSepContainer}>
-          <View style={[styles.dateSepPill, { backgroundColor: 'rgba(61,43,31,0.14)' }]}>
-            <Text style={[styles.dateSepText, { color: colors.mutedForeground }]}>
-              {item.label}
-            </Text>
+        <View style={styles.separatorRow}>
+          <View style={styles.separatorChip}>
+            <Text style={styles.separatorText}>{item.label}</Text>
           </View>
         </View>
       );
     }
-
-    // Regular message
     const msg = item.message;
     const isSent = msg.senderId === user?.id;
 
-    if (msg.type === 'gold_purchase' && msg.transactionId) {
-      const tx = getTransactionById(msg.transactionId);
-      if (tx) {
+    if (msg.type === 'hashtag' && msg.hashtagId) {
+      const ha = hashtags.find(h => h.id === msg.hashtagId);
+      if (ha) {
         return (
-          <View style={[styles.msgWrapper, isSent ? styles.sent : styles.received]}>
+          <View style={[styles.txRow, isSent ? styles.txRowSent : styles.txRowReceived]}>
+            <Pressable
+              style={styles.hashtagBubble}
+              onPress={() => setSelectedHashtag(ha)}
+            >
+              <View style={styles.hashtagHeader}>
+                <MaterialIcons name="tag" size={16} color={Colors.accent} />
+                <Text style={styles.hashtagTitle}>#{ha.tag}</Text>
+              </View>
+              <Text style={styles.hashtagHint}>اضغط لعرض الحساب الجاري</Text>
+              <View style={styles.metaRow}>
+                {isSent && <MaterialIcons name="done" size={13} color="rgba(255,255,255,0.6)" />}
+                <Text style={styles.timeText}>{formatShortTime(msg.timestamp)}</Text>
+              </View>
+            </Pressable>
+          </View>
+        );
+      }
+    }
+
+    if (msg.type === 'invoice' && msg.hashtagId) {
+      const ha = hashtags.find(h => h.id === msg.hashtagId);
+      if (ha) {
+        const entry = ha.entries[ha.entries.length - 1];
+        if (entry) {
+          return (
+            <InvoiceMessage
+              entry={entry}
+              isSent={isSent}
+              onPress={() => setSelectedHashtag(ha)}
+            />
+          );
+        }
+      }
+    }
+
+    if (msg.type === 'gold_purchase' && msg.transactionId) {
+      const tx = transactions.find(t => t.id === msg.transactionId);
+      if (tx && user) {
+        return (
+          <View style={[styles.txRow, isSent ? styles.txRowSent : styles.txRowReceived]}>
             <GoldTransactionCard
               transaction={tx}
               isSent={isSent}
-              userType={user?.type ?? 'customer'}
+              userType={user.type}
               onPress={() => router.push(`/transaction/${tx.id}`)}
             />
           </View>
@@ -132,303 +215,235 @@ export default function ChatScreen() {
     return <MessageBubble message={msg} isSent={isSent} />;
   }
 
-  if (!chat) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <Text style={{ color: colors.mutedForeground }}>المحادثة غير موجودة</Text>
-      </View>
-    );
-  }
+  const avatarColor = getAvatarColor(chat?.contactName ?? '');
+  const initials = (chat?.contactName ?? '?').slice(0, 2).toUpperCase();
 
-  const contactInitials = getInitials(chat.contactName);
-  const contactColor = avatarColor(chat.contactName);
+  // Get fresh hashtag data for selected
+  const currentSelectedHashtag = selectedHashtag
+    ? hashtags.find(h => h.id === selectedHashtag.id) ?? selectedHashtag
+    : null;
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.chatBg }]}>
-      {/* ── Header ─────────────────────────────────────────────────────── */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: colors.header,
-            paddingTop: Platform.OS === 'web' ? 67 : insets.top,
-          },
-        ]}
-      >
-        {/* Back */}
-        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.backBtn}>
-          <MaterialIcons name="arrow-back" size={24} color={colors.headerText} />
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Pressable style={styles.headerBack} onPress={() => router.back()}>
+          <MaterialIcons name="arrow-forward-ios" size={20} color={Colors.textInverse} />
         </Pressable>
-
-        {/* Avatar + name */}
-        <Pressable style={styles.headerMid} onPress={() => {}}>
-          <View style={[styles.headerAvatar, { backgroundColor: contactColor }]}>
-            <Text style={styles.headerAvatarText}>{contactInitials}</Text>
-          </View>
-          <View style={styles.headerInfo}>
-            <View style={styles.headerNameRow}>
-              <Text style={[styles.headerName, { color: colors.headerText }]} numberOfLines={1}>
-                {chat.contactName}
-              </Text>
-              {chat.contactVerified && (
-                <MaterialIcons name="verified" size={14} color={colors.accent} />
-              )}
+        <View style={styles.headerInfo}>
+          <Text style={styles.headerName}>{chat?.contactName ?? ''}</Text>
+          {chat?.contactVerified && (
+            <View style={styles.verifiedRow}>
+              <MaterialIcons name="verified" size={12} color={Colors.accent} />
+              <Text style={styles.verifiedText}>موثق</Text>
             </View>
-            <Text style={[styles.headerSub, { color: 'rgba(255,255,255,0.55)' }]}>
-              {chat.contactType === 'trader' ? '🏪 تاجر ذهب موثّق' : '👤 عميل'}
-            </Text>
-          </View>
-        </Pressable>
-
-        {/* Gold calculator icon — only for valid role pairs */}
-        {canDocumentGold ? (
-          <Pressable
-            onPress={() => {
-              setShowCalc(true);
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            }}
-            hitSlop={10}
-            style={styles.headerAction}
-          >
-            <MaterialIcons name="local-atm" size={24} color={colors.accent} />
-          </Pressable>
-        ) : (
-          <View style={styles.headerAction} />
-        )}
+          )}
+        </View>
+        <View style={[styles.headerAvatar, { backgroundColor: avatarColor }]}>
+          <Text style={styles.headerAvatarText}>{initials}</Text>
+        </View>
       </View>
 
-      {/* ── Messages + Input ───────────────────────────────────────────── */}
       <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={0}
       >
         <FlatList
+          ref={flatListRef}
           data={listItems}
-          keyExtractor={(item) => item.kind === 'msg' ? item.message.id : item.id}
+          keyExtractor={item => item.kind === 'separator' ? item.key : item.message.id}
           renderItem={renderItem}
           inverted
-          contentContainerStyle={styles.messageList}
+          contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          keyboardDismissMode="interactive"
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={
-            <View style={styles.emptyChat}>
-              <Text style={styles.emptyChatEmoji}>💬</Text>
-              <Text style={[styles.emptyChatTitle, { color: colors.mutedForeground }]}>
-                ابدأ المحادثة
-              </Text>
-              {canDocumentGold && (
-                <Text style={[styles.emptyChatSub, { color: colors.mutedForeground }]}>
-                  {user?.type === 'trader'
-                    ? 'اضغط على أيقونة الذهب 🪙 لتوثيق بيعة'
-                    : 'اضغط على أيقونة الذهب 🪙 لتوثيق مشترياتك'}
-                </Text>
-              )}
-            </View>
-          }
+          style={styles.list}
         />
 
-        {/* ── Input bar ────────────────────────────────────────────────── */}
-        <View
-          style={[
-            styles.inputBar,
-            {
-              backgroundColor: colors.card,
-              borderTopColor: colors.border,
-              paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 6,
-            },
-          ]}
-        >
-          {/* Gold calculator shortcut — only for valid pairs */}
-          {canDocumentGold && (
-            <Pressable
-              style={[styles.attachBtn, { backgroundColor: colors.accent + '22' }]}
-              onPress={() => {
-                setShowCalc(true);
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              }}
-            >
-              <MaterialIcons name="add" size={22} color={colors.accent} />
-            </Pressable>
-          )}
+        {/* Hashtag suggestions */}
+        {hashtagSuggestions && (
+          <HashtagPicker
+            tag={hashtagQuery}
+            accounts={hashtagSuggestions}
+            onSelectExisting={handleSelectHashtag}
+            onCreateNew={handleCreateHashtag}
+          />
+        )}
 
+        {/* Quick replies */}
+        {inputFocused && !hashtagSuggestions && (
+          <View style={styles.quickReplies}>
+            {QUICK_REPLIES.map(r => (
+              <Pressable key={r} style={styles.quickChip} onPress={() => setText(r)}>
+                <Text style={styles.quickChipText}>{r}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
+        {/* Input bar */}
+        <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+          <Pressable style={styles.sendBtn} onPress={text.trim() ? handleSend : undefined}>
+            <MaterialIcons name={text.trim() ? 'send' : 'mic'} size={22} color="#fff" />
+          </Pressable>
           <TextInput
-            ref={inputRef}
-            style={[
-              styles.textInput,
-              { backgroundColor: colors.secondary, color: colors.foreground },
-            ]}
-            placeholder="اكتب رسالة..."
-            placeholderTextColor={colors.mutedForeground}
+            style={styles.input}
+            placeholder="اكتب رسالة... أو #هاشتاق"
+            placeholderTextColor={Colors.placeholder}
             value={text}
             onChangeText={setText}
             multiline
-            maxLength={1000}
             textAlign="right"
+            onFocus={() => setInputFocused(true)}
+            onBlur={() => setInputFocused(false)}
+            onSubmitEditing={handleSend}
+            blurOnSubmit={false}
           />
-
-          {/* Send / mic toggle */}
-          {text.trim() ? (
-            <Pressable
-              style={[styles.sendBtn, { backgroundColor: colors.accent }]}
-              onPress={handleSend}
-            >
-              <MaterialIcons name="send" size={20} color="#fff" />
-            </Pressable>
-          ) : (
-            <Pressable
-              style={[styles.sendBtn, { backgroundColor: colors.secondary }]}
-              onPress={() => {}}
-              disabled
-            >
-              <MaterialIcons name="mic" size={20} color={colors.mutedForeground} />
+          {showCalculator && (
+            <Pressable style={styles.calcBtn} onPress={() => setShowCalc(true)}>
+              <MaterialIcons name="calculate" size={22} color={Colors.accent} />
             </Pressable>
           )}
         </View>
       </KeyboardAvoidingView>
 
-      {/* ── Gold Calculator Modal ──────────────────────────────────────── */}
-      {canDocumentGold && (
-        <GoldCalculatorSheet
-          visible={showCalc}
-          chatId={id}
-          onClose={() => setShowCalc(false)}
+      {/* Hashtag Table Modal */}
+      {currentSelectedHashtag && (
+        <HashtagTable
+          account={currentSelectedHashtag}
+          contactName={chat?.contactName ?? ''}
+          currentUserId={user?.id ?? ''}
+          visible={!!currentSelectedHashtag}
+          onClose={() => setSelectedHashtag(null)}
+          onAddInvoice={async (description, amount) => {
+            await addHashtagEntry(currentSelectedHashtag.id, 'invoice', description, amount, 'debit');
+            await sendMessage(id, `فاتورة: ${description} - ${amount} ج.م`, 'invoice', currentSelectedHashtag.id);
+          }}
+          onAddPayment={async (amount) => {
+            await addHashtagEntry(currentSelectedHashtag.id, 'payment', 'دفعة', amount, 'credit');
+            await sendMessage(id, `دفعة: ${amount} ج.م`, 'invoice', currentSelectedHashtag.id);
+          }}
+          onSettleFull={async () => {
+            await settleHashtag(currentSelectedHashtag.id);
+            await sendMessage(id, 'تم تسديد الحساب بالكامل ✓', 'system');
+          }}
+          onAddComment={async (commentText) => {
+            await addHashtagComment(currentSelectedHashtag.id, commentText);
+          }}
+          onAddEntryComment={async (entryId, commentText) => {
+            await addEntryComment(currentSelectedHashtag.id, entryId, commentText);
+          }}
         />
       )}
+
+      <GoldCalculatorSheet visible={showCalc} chatId={id} onClose={() => setShowCalc(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  flex: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  container: { flex: 1, backgroundColor: '#F0E8D8' },
 
-  // Header
   header: {
-    flexDirection: 'row',
+    flexDirection: 'row-reverse',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingBottom: 10,
-    gap: 8,
-  },
-  backBtn: { padding: 4 },
-  headerMid: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     gap: 10,
   },
+  headerBack: { padding: 4 },
   headerAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42, height: 42, borderRadius: 21,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  headerAvatarText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  headerInfo: { flex: 1, alignItems: 'flex-end' },
+  headerName: { fontSize: 16, fontWeight: '700', color: Colors.textInverse },
+  verifiedRow: { flexDirection: 'row-reverse', alignItems: 'center', gap: 3, marginTop: 1 },
+  verifiedText: { fontSize: 11, color: Colors.accent },
+
+  list: { flex: 1 },
+  listContent: { paddingVertical: 12 },
+
+  separatorRow: { alignItems: 'center', marginVertical: 10 },
+  separatorChip: {
+    backgroundColor: 'rgba(61,43,31,0.15)',
+    borderRadius: 12, paddingHorizontal: 14, paddingVertical: 4,
+  },
+  separatorText: { fontSize: 12, color: Colors.primary, fontWeight: '500' },
+
+  txRow: { paddingHorizontal: 12, marginVertical: 3 },
+  txRowSent: { alignItems: 'flex-end' },
+  txRowReceived: { alignItems: 'flex-start' },
+
+  hashtagBubble: {
+    maxWidth: '80%',
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 2,
+    borderColor: Colors.accentLight,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  hashtagHeader: {
+    flexDirection: 'row-reverse',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 6,
+    marginBottom: 4,
   },
-  headerAvatarText: {
-    color: '#fff',
-    fontSize: 15,
-    fontFamily: 'Inter_700Bold',
-  },
-  headerInfo: { flex: 1 },
-  headerNameRow: {
+  hashtagTitle: { fontSize: 16, fontWeight: '700', color: Colors.accent },
+  hashtagHint: { fontSize: 12, color: Colors.textMuted, textAlign: 'right', marginBottom: 6 },
+  metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-  },
-  headerName: {
-    fontSize: 16,
-    fontFamily: 'Inter_600SemiBold',
-  },
-  headerSub: {
-    fontSize: 12,
-    fontFamily: 'Inter_400Regular',
-    marginTop: 1,
-  },
-  headerAction: { width: 36, alignItems: 'center' },
-
-  // Messages
-  messageList: {
-    paddingHorizontal: 4,
-    paddingVertical: 10,
-    gap: 2,
-    flexGrow: 1,
     justifyContent: 'flex-end',
+    gap: 3,
+    marginTop: 2,
   },
-  msgWrapper: { paddingHorizontal: 8, paddingVertical: 2 },
-  sent: { alignItems: 'flex-end' },
-  received: { alignItems: 'flex-start' },
+  timeText: { fontSize: 11, color: Colors.textMuted },
 
-  // Date separator
-  dateSepContainer: {
-    alignItems: 'center',
-    paddingVertical: 10,
-    // transform: [{ scaleY: -1 }],  ← not needed; FlatList handles inverted internally
-  },
-  dateSepPill: {
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 5,
-  },
-  dateSepText: {
-    fontSize: 12,
-    fontFamily: 'Inter_500Medium',
-    textAlign: 'center',
-  },
-
-  // Empty state
-  emptyChat: {
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 60,
-    transform: [{ scaleY: -1 }],
-  },
-  emptyChatEmoji: { fontSize: 40 },
-  emptyChatTitle: {
-    fontSize: 16,
-    fontFamily: 'Inter_600SemiBold',
-  },
-  emptyChatSub: {
-    fontSize: 13,
-    fontFamily: 'Inter_400Regular',
-    textAlign: 'center',
-    lineHeight: 20,
-    paddingHorizontal: 30,
-  },
-
-  // Input bar
-  inputBar: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingTop: 8,
-    paddingHorizontal: 10,
-    gap: 8,
+  quickReplies: {
+    flexDirection: 'row-reverse',
+    paddingHorizontal: 12, paddingVertical: 8, gap: 8,
+    backgroundColor: Colors.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
   },
-  attachBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
+  quickChip: {
+    backgroundColor: Colors.surfaceAlt,
+    borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6,
+    borderWidth: 1, borderColor: Colors.border,
   },
-  textInput: {
+  quickChipText: { fontSize: 13, color: Colors.textPrimary },
+
+  inputBar: {
+    flexDirection: 'row-reverse',
+    alignItems: 'flex-end',
+    backgroundColor: Colors.surface,
+    paddingHorizontal: 10, paddingTop: 8, gap: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+  },
+  calcBtn: {
+    width: 42, height: 42, borderRadius: 21,
+    backgroundColor: Colors.accentLight,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  input: {
     flex: 1,
-    borderRadius: 22,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 10,
-    fontSize: 15,
-    fontFamily: 'Inter_400Regular',
-    maxHeight: 110,
+    backgroundColor: Colors.inputBg,
+    borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10,
+    fontSize: 15, color: Colors.inputText, maxHeight: 120,
+    borderWidth: 1, borderColor: Colors.inputBorder,
   },
   sendBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 42, height: 42, borderRadius: 21,
+    backgroundColor: Colors.accent,
+    alignItems: 'center', justifyContent: 'center',
   },
 });

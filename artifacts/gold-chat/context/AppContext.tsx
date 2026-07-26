@@ -6,36 +6,78 @@ import React, {
   useState,
   type ReactNode,
 } from 'react';
-import type { Chat, Contact, GoldPrices, Message, Transaction, User } from '@/types';
+import type {
+  Chat,
+  Contact,
+  Comment,
+  GoldPrices,
+  GoldPurchase,
+  GoldManufacturer,
+  HashtagAccount,
+  HashtagEntry,
+  Message,
+  Project,
+  Transaction,
+  User,
+  WorkGroup,
+} from '@/types';
 import { DEFAULT_GOLD_PRICES } from '@/utils/gold';
 import { generateId } from '@/utils/id';
+import {
+  createHashtagAccount,
+  addHashtagEntry as addHashtagEntryUtil,
+  addHashtagComment as addHashtagCommentUtil,
+  settleHashtagAccount,
+} from '@/utils/hashtag';
+import { calculateProfitLoss } from '@/utils/gold';
 import { getItem, setItem, StorageKeys } from '@/utils/storage';
 
 interface AppContextType {
+  // Core
   user: User | null;
-  contacts: Contact[];
-  chats: Chat[];
-  messages: Record<string, Message[]>;
-  transactions: Transaction[];
-  goldPrices: GoldPrices;
   isLoading: boolean;
   setUser: (user: User) => Promise<void>;
   logout: () => Promise<void>;
+  resetApp: () => Promise<void>;
+
+  // Contacts & Chats
+  contacts: Contact[];
+  chats: Chat[];
+  messages: Record<string, Message[]>;
   addContact: (contact: Omit<Contact, 'id'>) => Promise<Contact>;
   createChat: (contact: Contact) => Promise<Chat>;
-  sendMessage: (
-    chatId: string,
-    senderId: string,
-    senderName: string,
-    type: Message['type'],
-    content: string,
-    transactionId?: string,
-  ) => Promise<Message>;
-  addTransaction: (transactionData: Omit<Transaction, 'id'>) => Promise<Transaction>;
-  updateTransactionStatus: (transactionId: string, status: Transaction['status']) => Promise<void>;
-  updateGoldPrices: (prices: Partial<GoldPrices>) => Promise<void>;
+  sendMessage: (chatId: string, content: string, type?: Message['type'], hashtagId?: string) => Promise<Message>;
   markChatRead: (chatId: string) => Promise<void>;
   getChatById: (chatId: string) => Chat | undefined;
+
+  // Hashtags
+  hashtags: HashtagAccount[];
+  createHashtag: (chatId: string, tag: string) => Promise<HashtagAccount>;
+  getChatHashtags: (chatId: string) => HashtagAccount[];
+  addHashtagEntry: (hashtagId: string, type: 'invoice' | 'payment', description: string, amount: number, direction: 'debit' | 'credit') => Promise<void>;
+  settleHashtag: (hashtagId: string) => Promise<void>;
+  addHashtagComment: (hashtagId: string, text: string) => Promise<void>;
+  addEntryComment: (hashtagId: string, entryId: string, text: string) => Promise<void>;
+
+  // Work Groups & Projects
+  workGroups: WorkGroup[];
+  projects: Project[];
+  createWorkGroup: (name: string, description?: string, parentGroupId?: string) => Promise<WorkGroup>;
+  addGroupMember: (groupId: string, userId: string, roleLabel: string) => Promise<void>;
+  createProject: (name: string, workGroupId: string, estimatedCapital: number) => Promise<Project>;
+  updateProjectCapital: (projectId: string, capital: number) => Promise<void>;
+
+  // Gold
+  transactions: Transaction[];
+  goldPrices: GoldPrices;
+  goldPurchases: GoldPurchase[];
+  manufacturers: GoldManufacturer[];
+  updateGoldPrices: (prices: Partial<GoldPrices>) => Promise<void>;
+  addTransaction: (transactionData: Omit<Transaction, 'id'>) => Promise<Transaction>;
+  updateTransactionStatus: (transactionId: string, status: Transaction['status']) => Promise<void>;
+  addGoldPurchase: (data: Omit<GoldPurchase, 'id'>) => Promise<GoldPurchase>;
+  updateGoldPurchasePrice: (purchaseId: string, currentPricePerGram: number) => Promise<void>;
+  addManufacturer: (name: string, defaultManufacturingCost: number) => Promise<void>;
   getTransactionById: (id: string) => Transaction | undefined;
 }
 
@@ -48,17 +90,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<Record<string, Message[]>>({});
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [goldPrices, setGoldPricesState] = useState<GoldPrices>(DEFAULT_GOLD_PRICES);
+  const [hashtags, setHashtags] = useState<HashtagAccount[]>([]);
+  const [workGroups, setWorkGroups] = useState<WorkGroup[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [goldPurchases, setGoldPurchases] = useState<GoldPurchase[]>([]);
+  const [manufacturers, setManufacturers] = useState<GoldManufacturer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Load all from storage
   useEffect(() => {
     async function load() {
-      const [u, c, ch, m, t, gp] = await Promise.all([
+      const [u, c, ch, m, t, gp, h, wg, pj, gpur, mf] = await Promise.all([
         getItem<User>(StorageKeys.USER),
         getItem<Contact[]>(StorageKeys.CONTACTS),
         getItem<Chat[]>(StorageKeys.CHATS),
         getItem<Record<string, Message[]>>(StorageKeys.MESSAGES),
         getItem<Transaction[]>(StorageKeys.TRANSACTIONS),
         getItem<GoldPrices>(StorageKeys.GOLD_PRICES),
+        getItem<HashtagAccount[]>(StorageKeys.HASHTAGS),
+        getItem<WorkGroup[]>(StorageKeys.WORKGROUPS),
+        getItem<Project[]>(StorageKeys.PROJECTS),
+        getItem<GoldPurchase[]>(StorageKeys.GOLD_PURCHASES),
+        getItem<GoldManufacturer[]>(StorageKeys.MANUFACTURERS),
       ]);
       if (u) setUserState(u);
       if (c) setContacts(c);
@@ -66,11 +119,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (m) setMessages(m);
       if (t) setTransactions(t);
       if (gp) setGoldPricesState(gp);
+      if (h) setHashtags(h);
+      if (wg) setWorkGroups(wg);
+      if (pj) setProjects(pj);
+      if (gpur) setGoldPurchases(gpur);
+      if (mf) setManufacturers(mf);
       setIsLoading(false);
     }
     load();
   }, []);
 
+  // ===================== User =====================
   const setUser = useCallback(async (newUser: User) => {
     setUserState(newUser);
     await setItem(StorageKeys.USER, newUser);
@@ -78,172 +137,268 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     setUserState(null);
-    setContacts([]);
-    setChats([]);
-    setMessages({});
-    setTransactions([]);
+    setContacts([]); setChats([]); setMessages({}); setTransactions([]);
     setGoldPricesState(DEFAULT_GOLD_PRICES);
+    setHashtags([]); setWorkGroups([]); setProjects([]);
+    setGoldPurchases([]); setManufacturers([]);
     await Promise.all([
       setItem(StorageKeys.USER, null),
       setItem(StorageKeys.CONTACTS, []),
       setItem(StorageKeys.CHATS, []),
       setItem(StorageKeys.MESSAGES, {}),
       setItem(StorageKeys.TRANSACTIONS, []),
+      setItem(StorageKeys.HASHTAGS, []),
+      setItem(StorageKeys.WORKGROUPS, []),
+      setItem(StorageKeys.PROJECTS, []),
+      setItem(StorageKeys.GOLD_PURCHASES, []),
+      setItem(StorageKeys.MANUFACTURERS, []),
     ]);
   }, []);
 
-  const addContact = useCallback(
-    async (contact: Omit<Contact, 'id'>): Promise<Contact> => {
-      const newContact: Contact = { ...contact, id: generateId() };
-      const updated = [...contacts, newContact];
-      setContacts(updated);
-      await setItem(StorageKeys.CONTACTS, updated);
-      return newContact;
-    },
-    [contacts],
-  );
+  const resetApp = useCallback(async () => {
+    await logout();
+    await setItem(StorageKeys.GOLD_PRICES, DEFAULT_GOLD_PRICES);
+  }, [logout]);
 
-  const createChat = useCallback(
-    async (contact: Contact): Promise<Chat> => {
-      const existing = chats.find((c) => c.contactId === contact.id);
-      if (existing) return existing;
-      const newChat: Chat = {
-        id: generateId(),
-        contactId: contact.id,
-        contactName: contact.name,
-        contactType: contact.type,
-        contactVerified: contact.isVerified,
-        unreadCount: 0,
-        createdAt: Date.now(),
+  // ===================== Contacts & Chats =====================
+  const addContact = useCallback(async (contact: Omit<Contact, 'id'>): Promise<Contact> => {
+    const newContact: Contact = { ...contact, id: generateId() };
+    const updated = [...contacts, newContact];
+    setContacts(updated);
+    await setItem(StorageKeys.CONTACTS, updated);
+    return newContact;
+  }, [contacts]);
+
+  const createChat = useCallback(async (contact: Contact): Promise<Chat> => {
+    const existing = chats.find(c => c.contactId === contact.id);
+    if (existing) return existing;
+    const newChat: Chat = {
+      id: generateId(),
+      contactId: contact.id,
+      contactName: contact.name,
+      contactType: contact.type,
+      contactVerified: contact.isVerified,
+      unreadCount: 0,
+      createdAt: Date.now(),
+    };
+    const updated = [newChat, ...chats];
+    setChats(updated);
+    await setItem(StorageKeys.CHATS, updated);
+    return newChat;
+  }, [chats]);
+
+  const sendMessage = useCallback(async (
+    chatId: string,
+    content: string,
+    type: Message['type'] = 'text',
+    hashtagId?: string,
+  ): Promise<Message> => {
+    const msg: Message = {
+      id: generateId(),
+      chatId,
+      senderId: user?.id ?? '',
+      senderName: user?.name ?? '',
+      type,
+      content,
+      hashtagId,
+      timestamp: Date.now(),
+      status: 'sent',
+    };
+    const chatMsgs = messages[chatId] ?? [];
+    const updatedMessages = { ...messages, [chatId]: [msg, ...chatMsgs] };
+    setMessages(updatedMessages);
+    await setItem(StorageKeys.MESSAGES, updatedMessages);
+
+    const updatedChats = chats
+      .map(c => c.id === chatId
+        ? { ...c, lastMessage: content, lastMessageTime: msg.timestamp, lastMessageStatus: 'sent' as const }
+        : c)
+      .sort((a, b) => (b.lastMessageTime ?? 0) - (a.lastMessageTime ?? 0));
+    setChats(updatedChats);
+    await setItem(StorageKeys.CHATS, updatedChats);
+    return msg;
+  }, [messages, chats, user]);
+
+  const markChatRead = useCallback(async (chatId: string) => {
+    const updatedChats = chats.map(c => c.id === chatId ? { ...c, unreadCount: 0 } : c);
+    setChats(updatedChats);
+    await setItem(StorageKeys.CHATS, updatedChats);
+  }, [chats]);
+
+  const getChatById = useCallback((chatId: string) => chats.find(c => c.id === chatId), [chats]);
+
+  // ===================== Hashtags =====================
+  const createHashtag = useCallback(async (chatId: string, tag: string): Promise<HashtagAccount> => {
+    const account = createHashtagAccount(chatId, tag, user?.id ?? '');
+    const updated = [...hashtags, account];
+    setHashtags(updated);
+    await setItem(StorageKeys.HASHTAGS, updated);
+    return account;
+  }, [hashtags, user]);
+
+  const getChatHashtags = useCallback((chatId: string) =>
+    hashtags.filter(h => h.chatId === chatId), [hashtags]);
+
+  const addHashtagEntry = useCallback(async (
+    hashtagId: string,
+    type: 'invoice' | 'payment',
+    description: string,
+    amount: number,
+    direction: 'debit' | 'credit',
+  ) => {
+    const updated = hashtags.map(h => {
+      if (h.id !== hashtagId) return h;
+      return addHashtagEntryUtil(h, type, description, amount, direction, user?.id ?? '');
+    });
+    setHashtags(updated);
+    await setItem(StorageKeys.HASHTAGS, updated);
+  }, [hashtags, user]);
+
+  const settleHashtag = useCallback(async (hashtagId: string) => {
+    const updated = hashtags.map(h => h.id === hashtagId ? settleHashtagAccount(h) : h);
+    setHashtags(updated);
+    await setItem(StorageKeys.HASHTAGS, updated);
+  }, [hashtags]);
+
+  const addHashtagComment = useCallback(async (hashtagId: string, text: string) => {
+    const updated = hashtags.map(h => {
+      if (h.id !== hashtagId) return h;
+      return addHashtagCommentUtil(h, text, user?.id ?? '');
+    });
+    setHashtags(updated);
+    await setItem(StorageKeys.HASHTAGS, updated);
+  }, [hashtags, user]);
+
+  const addEntryComment = useCallback(async (hashtagId: string, entryId: string, text: string) => {
+    const updated = hashtags.map(h => {
+      if (h.id !== hashtagId) return h;
+      return {
+        ...h,
+        entries: h.entries.map(e =>
+          e.id === entryId ? addHashtagCommentUtil(e, text, user?.id ?? '') : e
+        ),
       };
-      const updated = [newChat, ...chats];
-      setChats(updated);
-      await setItem(StorageKeys.CHATS, updated);
-      return newChat;
-    },
-    [chats],
-  );
+    });
+    setHashtags(updated);
+    await setItem(StorageKeys.HASHTAGS, updated);
+  }, [hashtags, user]);
 
-  const sendMessage = useCallback(
-    async (
-      chatId: string,
-      senderId: string,
-      senderName: string,
-      type: Message['type'],
-      content: string,
-      transactionId?: string,
-    ): Promise<Message> => {
-      const msg: Message = {
-        id: generateId(),
-        chatId,
-        senderId,
-        senderName,
-        type,
-        content,
-        transactionId,
-        timestamp: Date.now(),
-        status: 'sent',
+  // ===================== Work Groups & Projects =====================
+  const createWorkGroup = useCallback(async (name: string, description?: string, parentGroupId?: string): Promise<WorkGroup> => {
+    const group: WorkGroup = {
+      id: generateId(),
+      name,
+      description,
+      ownerId: user?.id ?? '',
+      parentGroupId,
+      members: [],
+      createdAt: Date.now(),
+    };
+    const updated = [...workGroups, group];
+    setWorkGroups(updated);
+    await setItem(StorageKeys.WORKGROUPS, updated);
+    return group;
+  }, [workGroups, user]);
+
+  const addGroupMember = useCallback(async (groupId: string, userId: string, roleLabel: string) => {
+    const updated = workGroups.map(g => {
+      if (g.id !== groupId) return g;
+      return {
+        ...g,
+        members: [...g.members, { id: generateId(), userId, roleLabel, addedAt: Date.now() }],
       };
-      const chatMsgs = messages[chatId] ?? [];
-      const updatedMessages = {
-        ...messages,
-        [chatId]: [msg, ...chatMsgs],
-      };
-      setMessages(updatedMessages);
-      await setItem(StorageKeys.MESSAGES, updatedMessages);
+    });
+    setWorkGroups(updated);
+    await setItem(StorageKeys.WORKGROUPS, updated);
+  }, [workGroups]);
 
-      const updatedChats = chats
-        .map((c) =>
-          c.id === chatId
-            ? {
-                ...c,
-                lastMessage: content,
-                lastMessageTime: msg.timestamp,
-                lastMessageStatus: 'sent' as const,
-              }
-            : c,
-        )
-        .sort((a, b) => (b.lastMessageTime ?? 0) - (a.lastMessageTime ?? 0));
-      setChats(updatedChats);
-      await setItem(StorageKeys.CHATS, updatedChats);
-      return msg;
-    },
-    [messages, chats],
-  );
+  const createProject = useCallback(async (name: string, workGroupId: string, estimatedCapital: number): Promise<Project> => {
+    const project: Project = {
+      id: generateId(),
+      name,
+      workGroupId,
+      type: 'construction',
+      estimatedCapital,
+      totalExpenses: 0,
+      totalIncome: 0,
+      createdAt: Date.now(),
+    };
+    const updated = [...projects, project];
+    setProjects(updated);
+    await setItem(StorageKeys.PROJECTS, updated);
+    return project;
+  }, [projects]);
 
-  const addTransaction = useCallback(
-    async (transactionData: Omit<Transaction, 'id'>): Promise<Transaction> => {
-      const transaction: Transaction = { ...transactionData, id: generateId() };
-      const updated = [...transactions, transaction];
-      setTransactions(updated);
-      await setItem(StorageKeys.TRANSACTIONS, updated);
-      return transaction;
-    },
-    [transactions],
-  );
+  const updateProjectCapital = useCallback(async (projectId: string, capital: number) => {
+    const updated = projects.map(p => p.id === projectId ? { ...p, estimatedCapital: capital } : p);
+    setProjects(updated);
+    await setItem(StorageKeys.PROJECTS, updated);
+  }, [projects]);
 
-  const updateTransactionStatus = useCallback(
-    async (transactionId: string, status: Transaction['status']) => {
-      const updated = transactions.map((t) =>
-        t.id === transactionId ? { ...t, status } : t,
-      );
-      setTransactions(updated);
-      await setItem(StorageKeys.TRANSACTIONS, updated);
-    },
-    [transactions],
-  );
+  // ===================== Gold =====================
+  const updateGoldPrices = useCallback(async (prices: Partial<GoldPrices>) => {
+    const updated = { ...goldPrices, ...prices, updatedAt: Date.now() };
+    setGoldPricesState(updated);
+    await setItem(StorageKeys.GOLD_PRICES, updated);
+  }, [goldPrices]);
 
-  const updateGoldPrices = useCallback(
-    async (prices: Partial<GoldPrices>) => {
-      const updated = { ...goldPrices, ...prices, updatedAt: Date.now() };
-      setGoldPricesState(updated);
-      await setItem(StorageKeys.GOLD_PRICES, updated);
-    },
-    [goldPrices],
-  );
+  const addTransaction = useCallback(async (transactionData: Omit<Transaction, 'id'>): Promise<Transaction> => {
+    const transaction: Transaction = { ...transactionData, id: generateId() };
+    const updated = [...transactions, transaction];
+    setTransactions(updated);
+    await setItem(StorageKeys.TRANSACTIONS, updated);
+    return transaction;
+  }, [transactions]);
 
-  const markChatRead = useCallback(
-    async (chatId: string) => {
-      const updatedChats = chats.map((c) =>
-        c.id === chatId ? { ...c, unreadCount: 0 } : c,
-      );
-      setChats(updatedChats);
-      await setItem(StorageKeys.CHATS, updatedChats);
-    },
-    [chats],
-  );
+  const updateTransactionStatus = useCallback(async (transactionId: string, status: Transaction['status']) => {
+    const updated = transactions.map(t => t.id === transactionId ? { ...t, status } : t);
+    setTransactions(updated);
+    await setItem(StorageKeys.TRANSACTIONS, updated);
+  }, [transactions]);
 
-  const getChatById = useCallback(
-    (chatId: string) => chats.find((c) => c.id === chatId),
-    [chats],
-  );
+  const addGoldPurchase = useCallback(async (data: Omit<GoldPurchase, 'id'>): Promise<GoldPurchase> => {
+    const purchase: GoldPurchase = { ...data, id: generateId() };
+    const updated = [...goldPurchases, purchase];
+    setGoldPurchases(updated);
+    await setItem(StorageKeys.GOLD_PURCHASES, updated);
+    return purchase;
+  }, [goldPurchases]);
 
-  const getTransactionById = useCallback(
-    (id: string) => transactions.find((t) => t.id === id),
-    [transactions],
-  );
+  const updateGoldPurchasePrice = useCallback(async (purchaseId: string, currentPricePerGram: number) => {
+    const updated = goldPurchases.map(p => {
+      if (p.id !== purchaseId) return p;
+      const { profitLoss, profitLossPercent, currentValue } = calculateProfitLoss({
+        weight: p.extractedWeight,
+        purchasePricePerGram: p.pricePerGram,
+        currentPricePerGram,
+        manufacturingCost: p.manufacturingCost,
+        stampDuty: p.stampDuty,
+      });
+      return { ...p, currentPricePerGram, currentValue, profitLoss, profitLossPercent };
+    });
+    setGoldPurchases(updated);
+    await setItem(StorageKeys.GOLD_PURCHASES, updated);
+  }, [goldPurchases]);
+
+  const addManufacturer = useCallback(async (name: string, defaultManufacturingCost: number) => {
+    const m: GoldManufacturer = { id: generateId(), name, defaultManufacturingCost, createdAt: Date.now() };
+    const updated = [...manufacturers, m];
+    setManufacturers(updated);
+    await setItem(StorageKeys.MANUFACTURERS, updated);
+  }, [manufacturers]);
+
+  const getTransactionById = useCallback((id: string) => transactions.find(t => t.id === id), [transactions]);
 
   return (
     <AppContext.Provider
       value={{
-        user,
-        contacts,
-        chats,
-        messages,
-        transactions,
-        goldPrices,
-        isLoading,
-        setUser,
-        logout,
-        addContact,
-        createChat,
-        sendMessage,
-        addTransaction,
-        updateTransactionStatus,
-        updateGoldPrices,
-        markChatRead,
-        getChatById,
-        getTransactionById,
+        user, isLoading, setUser, logout, resetApp,
+        contacts, chats, messages, addContact, createChat, sendMessage, markChatRead, getChatById,
+        hashtags, createHashtag, getChatHashtags, addHashtagEntry, settleHashtag, addHashtagComment, addEntryComment,
+        workGroups, projects, createWorkGroup, addGroupMember, createProject, updateProjectCapital,
+        transactions, goldPrices, goldPurchases, manufacturers,
+        updateGoldPrices, addTransaction, updateTransactionStatus,
+        addGoldPurchase, updateGoldPurchasePrice, addManufacturer, getTransactionById,
       }}
     >
       {children}

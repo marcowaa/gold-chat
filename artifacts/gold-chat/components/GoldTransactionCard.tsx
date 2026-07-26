@@ -1,189 +1,189 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useColors } from '@/hooks/useColors';
-import type { Transaction, UserType } from '@/types';
-import {
-  formatCurrency,
-  formatShortTime,
-  formatShortDate,
-  formatWeight,
-  getStatusColor,
-  getStatusLabel,
-  KARAT_LABELS,
-} from '@/utils/gold';
+import { Colors } from '../constants/colors';
+import { Transaction, UserType } from '../types';
+import { formatCurrency, formatShortDate } from '../utils/gold';
 
 interface Props {
   transaction: Transaction;
   isSent: boolean;
-  /** The type of the local user — determines what is shown */
   userType: UserType;
   onPress: () => void;
 }
 
-export function GoldTransactionCard({ transaction, isSent, userType, onPress }: Props) {
-  const colors = useColors();
-  const statusColor = getStatusColor(transaction.status);
-  const isTrader = userType === 'trader';
+function statusLabel(s: string) {
+  return s === 'purchased' ? 'توثيق شراء' : s === 'returned' ? 'تم الإرجاع' : 'تم البيع';
+}
+function statusColor(s: string) {
+  return s === 'purchased' ? Colors.purchased : s === 'returned' ? Colors.returned : Colors.resold;
+}
+function statusBg(s: string) {
+  return s === 'purchased' ? Colors.purchasedBg : s === 'returned' ? Colors.returnedBg : Colors.resoldBg;
+}
 
-  // Label changes based on who documented the transaction
-  const docLabel = transaction.currentUserType === 'trader'
-    ? 'توثيق بيع'
-    : 'توثيق شراء';
+export function GoldTransactionCard({ transaction: t, isSent, userType, onPress }: Props) {
+  const isTrader = userType === 'gold_trader';
+  const sc = statusColor(t.status);
+  const sb = statusBg(t.status);
 
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        {
-          backgroundColor: isSent ? colors.sentBubble : colors.card,
-          opacity: pressed ? 0.88 : 1,
-          alignSelf: isSent ? 'flex-end' : 'flex-start',
-        },
-      ]}
+      style={({ pressed }) => [styles.card, isSent ? styles.cardSent : styles.cardReceived, pressed && styles.pressed]}
     >
-      {/* ── Card header ─────────────────────────────────────────── */}
-      <View style={styles.cardHeader}>
-        <View style={[styles.statusBadge, { backgroundColor: statusColor + '22' }]}>
-          <Text style={[styles.statusText, { color: statusColor }]}>
-            {getStatusLabel(transaction.status)}
-          </Text>
-        </View>
-        <View style={styles.docLabelRow}>
-          <Text style={[styles.docLabel, { color: isSent ? '#fff' : colors.foreground }]}>
-            {docLabel}
-          </Text>
-          <MaterialIcons name="local-atm" size={16} color={colors.accent} />
-        </View>
-      </View>
+      {/* Status bar */}
+      <View style={[styles.statusBar, { backgroundColor: sc }]} />
 
-      {/* ── Photo ───────────────────────────────────────────────── */}
-      {transaction.photoUri ? (
-        <Image source={{ uri: transaction.photoUri }} style={styles.photo} resizeMode="cover" />
-      ) : null}
+      <View style={styles.body}>
+        {/* Header */}
+        <View style={styles.headerRow}>
+          <View style={[styles.statusBadge, { backgroundColor: sb }]}>
+            <Text style={[styles.statusText, { color: sc }]}>{statusLabel(t.status)}</Text>
+          </View>
+          <View style={styles.karatBadge}>
+            <Text style={styles.karatText}>{t.goldKarat}</Text>
+          </View>
+        </View>
 
-      {/* ── Details grid ────────────────────────────────────────── */}
-      <View style={[styles.detailsBox, { backgroundColor: isSent ? 'rgba(0,0,0,0.18)' : colors.muted }]}>
-        <DetailRow label="المشغولة" value={transaction.goldType} isSent={isSent} colors={colors} />
-        <DetailRow label="العيار" value={KARAT_LABELS[transaction.goldKarat]} isSent={isSent} colors={colors} />
-        <DetailRow label="الوزن" value={formatWeight(transaction.weight)} isSent={isSent} colors={colors} />
-        <DetailRow label="سعر الجرام" value={formatCurrency(transaction.pricePerGram)} isSent={isSent} colors={colors} />
-        {transaction.manufacturingCostPerGram > 0 && (
-          <DetailRow
-            label="مصنعية/جرام"
-            value={formatCurrency(transaction.manufacturingCostPerGram)}
-            isSent={isSent}
-            colors={colors}
-          />
+        {/* Photo thumbnail */}
+        {t.photoUri ? (
+          <Image source={{ uri: t.photoUri }} style={styles.photo} resizeMode="cover" />
+        ) : null}
+
+        {/* Main info */}
+        <View style={styles.infoRow}>
+          <View style={styles.infoItem}>
+            <Text style={styles.infoLabel}>النوع</Text>
+            <Text style={styles.infoValue}>{t.goldType}</Text>
+          </View>
+          <View style={styles.infoDivider} />
+          <View style={styles.infoItem}>
+            <Text style={styles.infoLabel}>الوزن</Text>
+            <Text style={styles.infoValue}>{t.weight}g</Text>
+          </View>
+          <View style={styles.infoDivider} />
+          <View style={styles.infoItem}>
+            <Text style={styles.infoLabel}>سعر الغرام</Text>
+            <Text style={styles.infoValue}>{formatCurrency(t.pricePerGram)}</Text>
+          </View>
+        </View>
+
+        {/* Total */}
+        <View style={styles.totalRow}>
+          <MaterialIcons name="chevron-left" size={16} color={Colors.accent} />
+          <Text style={styles.totalAmount}>{formatCurrency(t.totalPrice)}</Text>
+          <Text style={styles.totalLabel}>الإجمالي</Text>
+        </View>
+
+        {/* Trader profit row */}
+        {isTrader && t.profit != null && (
+          <View style={styles.profitRow}>
+            <MaterialIcons name="lock" size={12} color={Colors.profit} />
+            <Text style={styles.profitText}>صافي الربح: {formatCurrency(t.profit)}</Text>
+          </View>
         )}
-      </View>
 
-      {/* ── Total ───────────────────────────────────────────────── */}
-      <View style={styles.totalRow}>
-        <Text style={[styles.totalLabel, { color: isSent ? 'rgba(255,255,255,0.7)' : colors.mutedForeground }]}>
-          الإجمالي
-        </Text>
-        <Text style={[styles.totalAmount, { color: isSent ? '#fff' : colors.accent }]}>
-          {formatCurrency(transaction.totalPrice)}
-        </Text>
-      </View>
-
-      {/* ── Profit — trader-only, never visible to customers ────── */}
-      {isTrader && transaction.profit != null && (
-        <View style={[styles.profitRow, { backgroundColor: '#22C55E1A' }]}>
-          <Text style={styles.profitLabel}>ربحك (خاص 🔒)</Text>
-          <Text style={styles.profitAmount}>{formatCurrency(transaction.profit)}</Text>
+        {/* Footer */}
+        <View style={styles.footer}>
+          <MaterialIcons name="open-in-new" size={12} color={Colors.textMuted} />
+          <Text style={styles.footerDetail}>عرض التفاصيل</Text>
+          <View style={{ flex: 1 }} />
+          <Text style={styles.footerDate}>{formatShortDate(t.timestamp)}</Text>
         </View>
-      )}
-
-      {/* ── Timestamp + tap hint ─────────────────────────────────── */}
-      <View style={styles.footer}>
-        <Text style={[styles.tapHint, { color: isSent ? 'rgba(255,255,255,0.45)' : colors.mutedForeground }]}>
-          اضغط للتفاصيل
-        </Text>
-        <Text style={[styles.timestamp, { color: isSent ? 'rgba(255,255,255,0.55)' : colors.mutedForeground }]}>
-          {formatShortDate(transaction.timestamp)}
-        </Text>
       </View>
     </Pressable>
   );
 }
 
-function DetailRow({
-  label,
-  value,
-  isSent,
-  colors,
-}: {
-  label: string;
-  value: string;
-  isSent: boolean;
-  colors: ReturnType<typeof useColors>;
-}) {
-  return (
-    <View style={styles.detailRow}>
-      <Text style={[styles.detailValue, { color: isSent ? '#fff' : colors.foreground }]}>
-        {value}
-      </Text>
-      <Text style={[styles.detailLabel, { color: isSent ? 'rgba(255,255,255,0.6)' : colors.mutedForeground }]}>
-        {label}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   card: {
+    flexDirection: 'row-reverse',
     borderRadius: 16,
-    padding: 12,
-    maxWidth: 295,
-    gap: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
+    overflow: 'hidden',
+    marginVertical: 3,
+    maxWidth: 300,
+    shadowColor: Colors.primary,
     shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
     elevation: 3,
   },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  cardSent: { backgroundColor: Colors.surface, alignSelf: 'flex-end' },
+  cardReceived: { backgroundColor: Colors.surface, alignSelf: 'flex-start' },
+  pressed: { opacity: 0.9 },
+
+  statusBar: { width: 4 },
+  body: { flex: 1, padding: 12 },
+
+  headerRow: {
+    flexDirection: 'row-reverse',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
-  docLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  docLabel: { fontSize: 13, fontFamily: 'Inter_700Bold' },
-  statusBadge: { borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  statusText: { fontSize: 11, fontFamily: 'Inter_600SemiBold' },
-  photo: { width: '100%', height: 140, borderRadius: 10 },
-  detailsBox: { borderRadius: 10, padding: 10, gap: 5 },
-  detailRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  detailLabel: { fontSize: 11, fontFamily: 'Inter_400Regular' },
-  detailValue: { fontSize: 12, fontFamily: 'Inter_600SemiBold' },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  totalLabel: { fontSize: 13, fontFamily: 'Inter_400Regular' },
-  totalAmount: { fontSize: 20, fontFamily: 'Inter_700Bold' },
-  profitRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderRadius: 8,
+  statusBadge: {
+    borderRadius: 12,
     paddingHorizontal: 10,
-    paddingVertical: 7,
+    paddingVertical: 4,
   },
-  profitLabel: { fontSize: 12, fontFamily: 'Inter_600SemiBold', color: '#22C55E' },
-  profitAmount: { fontSize: 15, fontFamily: 'Inter_700Bold', color: '#22C55E' },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  statusText: { fontSize: 12, fontWeight: '700' },
+  karatBadge: {
+    backgroundColor: Colors.accentLight,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  karatText: { fontSize: 12, color: Colors.accentDark, fontWeight: '700' },
+
+  photo: {
+    width: '100%',
+    height: 100,
+    borderRadius: 10,
+    marginBottom: 10,
+  },
+
+  infoRow: {
+    flexDirection: 'row-reverse',
+    backgroundColor: Colors.background,
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 10,
+  },
+  infoItem: { flex: 1, alignItems: 'center' },
+  infoLabel: { fontSize: 10, color: Colors.textMuted, marginBottom: 3 },
+  infoValue: { fontSize: 13, fontWeight: '700', color: Colors.textPrimary },
+  infoDivider: { width: StyleSheet.hairlineWidth, backgroundColor: Colors.border, marginHorizontal: 4 },
+
+  totalRow: {
+    flexDirection: 'row-reverse',
     alignItems: 'center',
+    gap: 4,
+    marginBottom: 8,
   },
-  timestamp: { fontSize: 10, fontFamily: 'Inter_400Regular' },
-  tapHint: { fontSize: 10, fontFamily: 'Inter_400Regular' },
+  totalLabel: { fontSize: 12, color: Colors.textSecondary },
+  totalAmount: { fontSize: 20, fontWeight: '700', color: Colors.textPrimary },
+
+  profitRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.profitBg,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginBottom: 8,
+    alignSelf: 'flex-end',
+  },
+  profitText: { fontSize: 12, color: Colors.profit, fontWeight: '600' },
+
+  footer: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: Colors.border,
+    paddingTop: 8,
+  },
+  footerDetail: { fontSize: 11, color: Colors.textMuted },
+  footerDate: { fontSize: 11, color: Colors.textMuted },
 });

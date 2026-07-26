@@ -7,6 +7,11 @@ export const StorageKeys = {
   MESSAGES: '@goldchat/messages',
   TRANSACTIONS: '@goldchat/transactions',
   GOLD_PRICES: '@goldchat/gold_prices',
+  HASHTAGS: '@goldchat/hashtags',
+  WORKGROUPS: '@goldchat/workgroups',
+  PROJECTS: '@goldchat/projects',
+  GOLD_PURCHASES: '@goldchat/gold_purchases',
+  MANUFACTURERS: '@goldchat/manufacturers',
 } as const;
 
 export async function getItem<T>(key: string): Promise<T | null> {

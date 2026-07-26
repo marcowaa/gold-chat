@@ -1,42 +1,59 @@
 import { MaterialIcons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useColors } from '@/hooks/useColors';
-import type { Chat } from '@/types';
-import { formatShortDate, getInitials } from '@/utils/gold';
-import { VerifiedBadge } from './VerifiedBadge';
+import { Colors } from '../constants/colors';
+import { Chat } from '../types';
+import { formatShortTime } from '../utils/gold';
+import { useApp } from '@/context/AppContext';
 
 interface Props {
   chat: Chat;
   onPress: () => void;
 }
 
-/** Deterministic avatar color from contact name */
-function avatarColor(name: string): string {
-  const palette = ['#B5860D', '#7B5E2A', '#8B4513', '#A0522D', '#6B4226', '#9B7B3C', '#8B6914'];
+function getAvatarColor(name: string): string {
   let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash + name.charCodeAt(i)) % palette.length;
-  return palette[hash];
+  for (let i = 0; i < name.length; i++) {
+    hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  return Colors.avatarPalette[Math.abs(hash) % Colors.avatarPalette.length];
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(' ');
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return name.slice(0, 2).toUpperCase();
 }
 
 export function ChatListItem({ chat, onPress }: Props) {
-  const colors = useColors();
+  const { user } = useApp();
+  const avatarColor = getAvatarColor(chat.contactName);
   const initials = getInitials(chat.contactName);
-  const bgColor = avatarColor(chat.contactName);
+  const isUnread = (chat.unreadCount ?? 0) > 0;
+  const isSentByMe = chat.lastMessageSenderId === user?.id;
+
+  function renderTicks() {
+    if (!isSentByMe) return null;
+    const status = chat.lastMessageStatus;
+    if (status === 'read') {
+      return <MaterialIcons name="done-all" size={14} color={Colors.accent} style={{ marginRight: 2 }} />;
+    } else if (status === 'delivered') {
+      return <MaterialIcons name="done-all" size={14} color={Colors.textMuted} style={{ marginRight: 2 }} />;
+    }
+    return <MaterialIcons name="done" size={14} color={Colors.textMuted} style={{ marginRight: 2 }} />;
+  }
 
   return (
     <Pressable
-      style={({ pressed }) => [
-        styles.container,
-        { backgroundColor: pressed ? colors.secondary : colors.card },
-      ]}
       onPress={onPress}
+      style={({ pressed }) => [styles.container, pressed && styles.pressed]}
     >
       {/* Avatar */}
-      <View style={[styles.avatarWrap, { backgroundColor: bgColor }]}>
+      <View style={[styles.avatar, { backgroundColor: avatarColor }]}>
         <Text style={styles.initials}>{initials}</Text>
         {chat.contactVerified && (
-          <View style={[styles.verifiedDot, { backgroundColor: colors.background }]}>
-            <MaterialIcons name="verified" size={13} color={colors.accent} />
+          <View style={styles.verifiedDot}>
+            <MaterialIcons name="verified" size={12} color={Colors.accent} />
           </View>
         )}
       </View>
@@ -45,134 +62,125 @@ export function ChatListItem({ chat, onPress }: Props) {
       <View style={styles.content}>
         {/* Top row: name + time */}
         <View style={styles.topRow}>
-          <Text style={[styles.time, { color: colors.mutedForeground }]}>
-            {chat.lastMessageTime ? formatShortDate(chat.lastMessageTime) : ''}
+          <Text style={[styles.time, isUnread && styles.timeUnread]}>
+            {chat.lastMessageTime ? formatShortTime(chat.lastMessageTime) : ''}
           </Text>
-          <View style={styles.nameRow}>
-            <Text style={[styles.name, { color: colors.foreground }]} numberOfLines={1}>
-              {chat.contactName}
-            </Text>
-            {chat.contactVerified && <VerifiedBadge size={14} />}
-          </View>
+          <Text style={styles.name} numberOfLines={1}>{chat.contactName}</Text>
         </View>
 
-        {/* Bottom row: last message + unread badge */}
+        {/* Bottom row: preview + badge */}
         <View style={styles.bottomRow}>
-          <View style={styles.rightSide}>
-            {/* Unread badge */}
-            {chat.unreadCount > 0 && (
-              <View style={[styles.unreadBadge, { backgroundColor: colors.accent }]}>
-                <Text style={styles.unreadText}>
-                  {chat.unreadCount > 99 ? '99+' : chat.unreadCount}
-                </Text>
+          <View style={styles.badgeArea}>
+            {isUnread ? (
+              <View style={styles.unreadBadge}>
+                <Text style={styles.unreadText}>{chat.unreadCount}</Text>
               </View>
-            )}
-          </View>
-
-          {/* Last message preview */}
-          <View style={styles.lastMsgRow}>
-            {/* Delivery tick for sent messages */}
-            {chat.lastMessageStatus === 'read' ? (
-              <MaterialIcons name="done-all" size={14} color={colors.accent} />
-            ) : chat.lastMessageStatus === 'delivered' ? (
-              <MaterialIcons name="done-all" size={14} color={colors.mutedForeground} />
-            ) : chat.lastMessageStatus === 'sent' ? (
-              <MaterialIcons name="done" size={14} color={colors.mutedForeground} />
             ) : null}
-            <Text
-              style={[
-                styles.lastMessage,
-                { color: colors.mutedForeground },
-                chat.unreadCount > 0 && {
-                  color: colors.foreground,
-                  fontFamily: 'Inter_600SemiBold',
-                },
-              ]}
-              numberOfLines={1}
-            >
-              {chat.lastMessage ?? 'ابدأ المحادثة'}
+          </View>
+          <View style={styles.previewRow}>
+            {renderTicks()}
+            <Text style={[styles.preview, isUnread && styles.previewUnread]} numberOfLines={1}>
+              {chat.lastMessage || ''}
             </Text>
           </View>
         </View>
       </View>
+
+      {/* Divider */}
+      <View style={styles.divider} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: 'row',
+    flexDirection: 'row-reverse',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: Colors.surface,
+    minHeight: 72,
   },
-  avatarWrap: {
+  pressed: {
+    backgroundColor: Colors.surfaceAlt,
+  },
+  avatar: {
     width: 52,
     height: 52,
     borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
+    marginLeft: 12,
   },
   initials: {
-    color: '#fff',
+    color: '#FFFFFF',
     fontSize: 18,
-    fontFamily: 'Inter_700Bold',
+    fontWeight: '700',
   },
   verifiedDot: {
     position: 'absolute',
-    bottom: -1,
-    right: -1,
+    bottom: 0,
+    left: 0,
+    width: 18,
+    height: 18,
     borderRadius: 9,
-    padding: 1,
-  },
-  content: { flex: 1, gap: 5 },
-  topRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    backgroundColor: Colors.surface,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+  content: {
     flex: 1,
+    justifyContent: 'center',
+  },
+  topRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
   },
   name: {
     fontSize: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
+    color: Colors.textPrimary,
     flex: 1,
     textAlign: 'right',
   },
   time: {
     fontSize: 12,
-    fontFamily: 'Inter_400Regular',
-    marginLeft: 6,
-    flexShrink: 0,
+    color: Colors.textMuted,
+    marginLeft: 0,
+  },
+  timeUnread: {
+    color: Colors.accent,
+    fontWeight: '600',
   },
   bottomRow: {
-    flexDirection: 'row',
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
   },
-  lastMsgRow: {
+  previewRow: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 4,
   },
-  lastMessage: {
+  preview: {
     fontSize: 14,
-    fontFamily: 'Inter_400Regular',
+    color: Colors.textSecondary,
     flex: 1,
     textAlign: 'right',
   },
-  rightSide: {
-    alignItems: 'flex-start',
+  previewUnread: {
+    color: Colors.textPrimary,
+    fontWeight: '500',
+  },
+  badgeArea: {
     marginLeft: 6,
+    minWidth: 20,
+    alignItems: 'flex-end',
   },
   unreadBadge: {
+    backgroundColor: Colors.accent,
     borderRadius: 10,
     minWidth: 20,
     height: 20,
@@ -181,8 +189,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   unreadText: {
-    color: '#fff',
-    fontSize: 11,
-    fontFamily: 'Inter_700Bold',
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  divider: {
+    position: 'absolute',
+    bottom: 0,
+    left: 16,
+    right: 80,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: Colors.divider,
   },
 });

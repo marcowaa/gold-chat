@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import { Stack, router } from 'expo-router';
+import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -11,7 +12,6 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { Stack, router } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { AppProvider, useApp } from '@/context/AppContext';
 
@@ -36,7 +36,11 @@ function RootLayoutNav() {
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="chat/[id]" options={{ headerShown: false, animation: 'slide_from_right' }} />
       <Stack.Screen name="transaction/[id]" options={{ headerShown: false, animation: 'slide_from_right' }} />
+      <Stack.Screen name="project/[id]" options={{ headerShown: false, animation: 'slide_from_right' }} />
+      <Stack.Screen name="gold-purchase" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="gold/[id]" options={{ headerShown: false, animation: 'slide_from_right' }} />
       <Stack.Screen name="new-chat" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="new-project" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
     </Stack>
   );
 }

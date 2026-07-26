@@ -1,180 +1,149 @@
 import { MaterialIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { Alert, Clipboard, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useColors } from '@/hooks/useColors';
-import type { Message } from '@/types';
-import { formatShortTime } from '@/utils/gold';
+import { Colors } from '../constants/colors';
+import { Message } from '../types';
+import { formatShortTime } from '../utils/gold';
 
 interface Props {
   message: Message;
   isSent: boolean;
 }
 
-export function MessageBubble({ message, isSent }: Props) {
-  const colors = useColors();
-
-  function handleLongPress() {
-    if (message.type === 'system') return;
-    Alert.alert(
-      'خيارات الرسالة',
-      undefined,
-      [
-        {
-          text: 'نسخ النص',
-          onPress: () => {
-            Clipboard.setString(message.content);
-          },
-        },
-        { text: 'إلغاء', style: 'cancel' },
-      ],
-      { cancelable: true },
-    );
+function TickIcon({ status }: { status?: string }) {
+  if (status === 'read') {
+    return <MaterialIcons name="done-all" size={13} color="rgba(255,255,255,0.9)" />;
+  } else if (status === 'delivered') {
+    return <MaterialIcons name="done-all" size={13} color="rgba(255,255,255,0.6)" />;
   }
+  return <MaterialIcons name="done" size={13} color="rgba(255,255,255,0.6)" />;
+}
 
-  // ── System messages ──────────────────────────────────────────────────────
+export function MessageBubble({ message, isSent }: Props) {
+  const router = useRouter();
+
   if (message.type === 'system') {
     return (
-      <View style={styles.systemContainer}>
-        <View style={[styles.systemPill, { backgroundColor: 'rgba(61,43,31,0.12)' }]}>
-          <Text style={[styles.systemText, { color: colors.mutedForeground }]}>
-            {message.content}
-          </Text>
+      <View style={styles.systemRow}>
+        <View style={styles.systemChip}>
+          <Text style={styles.systemText}>{message.content}</Text>
         </View>
       </View>
     );
   }
 
-  // ── Regular text messages ─────────────────────────────────────────────────
-  return (
-    <Pressable
-      onLongPress={handleLongPress}
-      delayLongPress={350}
-      style={[styles.wrapper, isSent ? styles.wrapperSent : styles.wrapperReceived]}
-    >
-      {/* Bubble */}
-      <View
-        style={[
-          styles.bubble,
-          isSent
-            ? [styles.bubbleSent, { backgroundColor: colors.sentBubble }]
-            : [styles.bubbleReceived, { backgroundColor: colors.receivedBubble }],
-        ]}
-      >
-        <Text
+  if (message.type === 'day-separator') {
+    return (
+      <View style={styles.separatorRow}>
+        <View style={styles.separatorChip}>
+          <Text style={styles.separatorText}>{message.content}</Text>
+        </View>
+      </View>
+    );
+  }
+
+  const handleLongPress = () => {
+    Alert.alert('رسالة', undefined, [
+      { text: 'نسخ', onPress: () => Clipboard.setString(message.content || '') },
+      { text: 'إلغاء', style: 'cancel' },
+    ]);
+  };
+
+  if (message.type === 'transaction' && message.transactionId) {
+    return (
+      <View style={[styles.row, isSent ? styles.rowSent : styles.rowReceived]}>
+        <Pressable
+          onPress={() => router.push(`/transaction/${message.transactionId}`)}
           style={[
-            styles.text,
-            { color: isSent ? colors.sentBubbleText : colors.receivedBubbleText },
+            styles.transactionCard,
+            isSent ? styles.transactionSent : styles.transactionReceived,
           ]}
         >
+          <View style={styles.transactionHeader}>
+            <MaterialIcons name="receipt-long" size={16} color={isSent ? '#fff' : Colors.accent} />
+            <Text style={[styles.transactionLabel, isSent && styles.transactionLabelSent]}>
+              {isSent ? 'توثيق بيع' : 'توثيق شراء'}
+            </Text>
+          </View>
+          <Text style={[styles.transactionHint, isSent && styles.transactionHintSent]}>
+            اضغط للعرض التفاصيل
+          </Text>
+          <View style={styles.metaRow}>
+            {isSent && <TickIcon status={message.status} />}
+            <Text style={[styles.timeText, isSent ? styles.timeTextSent : styles.timeTextReceived]}>
+              {formatShortTime(message.timestamp)}
+            </Text>
+          </View>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.row, isSent ? styles.rowSent : styles.rowReceived]}>
+      <Pressable
+        onLongPress={handleLongPress}
+        style={[styles.bubble, isSent ? styles.bubbleSent : styles.bubbleReceived]}
+      >
+        <Text style={[styles.text, isSent ? styles.textSent : styles.textReceived]}>
           {message.content}
         </Text>
-
-        {/* Time + ticks row */}
         <View style={styles.metaRow}>
-          {/* Delivery ticks — only for sent messages */}
-          {isSent && (
-            <TickIcon status={message.status ?? 'sent'} />
-          )}
-          <Text
-            style={[
-              styles.time,
-              { color: isSent ? 'rgba(255,255,255,0.65)' : colors.mutedForeground },
-            ]}
-          >
+          {isSent && <TickIcon status={message.status} />}
+          <Text style={[styles.timeText, isSent ? styles.timeTextSent : styles.timeTextReceived]}>
             {formatShortTime(message.timestamp)}
           </Text>
         </View>
-      </View>
-    </Pressable>
-  );
-}
-
-/** WhatsApp-style delivery tick icon */
-function TickIcon({ status }: { status: Message['status'] }) {
-  if (status === 'read') {
-    return (
-      <View style={styles.ticksRow}>
-        <MaterialIcons name="done-all" size={14} color="#5BC8F5" />
-      </View>
-    );
-  }
-  if (status === 'delivered') {
-    return (
-      <View style={styles.ticksRow}>
-        <MaterialIcons name="done-all" size={14} color="rgba(255,255,255,0.65)" />
-      </View>
-    );
-  }
-  // sent
-  return (
-    <View style={styles.ticksRow}>
-      <MaterialIcons name="done" size={14} color="rgba(255,255,255,0.65)" />
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    paddingHorizontal: 10,
-    paddingVertical: 2,
-  },
-  wrapperSent: {
-    alignItems: 'flex-end',
-  },
-  wrapperReceived: {
-    alignItems: 'flex-start',
-  },
+  row: { marginVertical: 2, paddingHorizontal: 12 },
+  rowSent: { alignItems: 'flex-end' },
+  rowReceived: { alignItems: 'flex-start' },
   bubble: {
-    maxWidth: '78%',
-    borderRadius: 18,
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 8,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
+    maxWidth: '80%', borderRadius: 18,
+    paddingHorizontal: 14, paddingVertical: 8, paddingBottom: 6,
   },
-  bubbleSent: {
-    borderBottomRightRadius: 4,
-  },
+  bubbleSent: { backgroundColor: Colors.sentBubble, borderBottomRightRadius: 4 },
   bubbleReceived: {
-    borderBottomLeftRadius: 4,
+    backgroundColor: Colors.receivedBubble, borderBottomLeftRadius: 4,
+    shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06, shadowRadius: 2, elevation: 1,
   },
-  text: {
-    fontSize: 15,
-    fontFamily: 'Inter_400Regular',
-    lineHeight: 22,
-    textAlign: 'right',
-  },
+  text: { fontSize: 15, lineHeight: 22, textAlign: 'right' },
+  textSent: { color: Colors.sentBubbleText },
+  textReceived: { color: Colors.receivedBubbleText },
   metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 3,
-    marginTop: 4,
+    flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'flex-end', gap: 3, marginTop: 2,
   },
-  time: {
-    fontSize: 11,
-    fontFamily: 'Inter_400Regular',
+  timeText: { fontSize: 11 },
+  timeTextSent: { color: 'rgba(255,255,255,0.75)' },
+  timeTextReceived: { color: Colors.textMuted },
+  separatorRow: { alignItems: 'center', marginVertical: 10 },
+  separatorChip: {
+    backgroundColor: Colors.systemMessage, borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 4,
   },
-  ticksRow: {
-    flexDirection: 'row',
+  separatorText: { fontSize: 12, color: Colors.textSecondary },
+  systemRow: { alignItems: 'center', marginVertical: 6 },
+  systemChip: { paddingHorizontal: 12 },
+  systemText: { fontSize: 12, color: Colors.textMuted, textAlign: 'center' },
+  transactionCard: { maxWidth: '80%', borderRadius: 16, padding: 14 },
+  transactionSent: { backgroundColor: Colors.sentBubble, borderBottomRightRadius: 4 },
+  transactionReceived: {
+    backgroundColor: Colors.receivedBubble, borderBottomLeftRadius: 4,
+    borderWidth: 1, borderColor: Colors.border,
   },
-  // System message styles
-  systemContainer: {
-    alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
+  transactionHeader: {
+    flexDirection: 'row-reverse', alignItems: 'center',
+    gap: 6, marginBottom: 4,
   },
-  systemPill: {
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 5,
-  },
-  systemText: {
-    fontSize: 12,
-    fontFamily: 'Inter_400Regular',
-    textAlign: 'center',
-  },
+  transactionLabel: { fontSize: 14, fontWeight: '700', color: Colors.textSecondary, textAlign: 'right' },
+  transactionLabelSent: { color: '#FFFFFF' },
+  transactionHint: { fontSize: 12, color: Colors.textMuted, textAlign: 'right', marginBottom: 6 },
+  transactionHintSent: { color: 'rgba(255,255,255,0.7)' },
 });
