@@ -8,6 +8,7 @@ export const StorageKeys = {
   TRANSACTIONS: '@goldchat/transactions',
   GOLD_PRICES: '@goldchat/gold_prices',
   HASHTAGS: '@goldchat/hashtags',
+  CHAT_ACCOUNTS: '@goldchat/chat_accounts',
   WORKGROUPS: '@goldchat/workgroups',
   PROJECTS: '@goldchat/projects',
   GOLD_PURCHASES: '@goldchat/gold_purchases',

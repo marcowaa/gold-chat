@@ -126,6 +126,21 @@ export interface Comment {
 }
 
 // ============================================================================
+// Chat Account — حسبات متعددة لكل محادثة
+// ============================================================================
+
+export interface ChatAccount {
+  id: string;
+  chatId: string;
+  name: string;              // اسم الحساب (مثال: "حساب الرمل"، "حساب الأسمنت")
+  creatorId: string;
+  createdAt: number;
+  hashtags: HashtagAccount[];
+  comments: Comment[];
+  status: 'active' | 'settled';
+}
+
+// ============================================================================
 // Hashtag System
 // ============================================================================
 
@@ -140,11 +155,14 @@ export interface HashtagEntry {
   createdAt: number;
   comments: Comment[];
   photoUri?: string;
+  /** which account(s) this entry belongs to */
+  accountIds?: string[];
 }
 
 export interface HashtagAccount {
   id: string;
   chatId: string;
+  accountId: string;         // يربط الهاشتاج بحساب معين
   tag: string;
   creatorId: string;
   createdAt: number;

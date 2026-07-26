@@ -1,4 +1,5 @@
 import {
+  ChatAccount,
   HashtagAccount,
   HashtagEntry,
   HashtagEntryDirection,
@@ -22,17 +23,54 @@ export function isHashtagInput(text: string): boolean {
 }
 
 // ============================================================================
-// Hashtag account operations
+// Chat Account operations
+// ============================================================================
+
+export function createChatAccount(
+  chatId: string,
+  name: string,
+  creatorId: string,
+): ChatAccount {
+  return {
+    id: generateId(),
+    chatId,
+    name,
+    creatorId,
+    createdAt: Date.now(),
+    hashtags: [],
+    comments: [],
+    status: 'active',
+  };
+}
+
+export function getChatAccounts(
+  accounts: ChatAccount[],
+  chatId: string,
+): ChatAccount[] {
+  return accounts.filter(a => a.chatId === chatId);
+}
+
+export function getAccountById(
+  accounts: ChatAccount[],
+  accountId: string,
+): ChatAccount | undefined {
+  return accounts.find(a => a.id === accountId);
+}
+
+// ============================================================================
+// Hashtag operations (within an account)
 // ============================================================================
 
 export function createHashtagAccount(
   chatId: string,
+  accountId: string,
   tag: string,
   creatorId: string,
 ): HashtagAccount {
   return {
     id: generateId(),
     chatId,
+    accountId,
     tag,
     creatorId,
     createdAt: Date.now(),
@@ -50,6 +88,7 @@ export function addHashtagEntry(
   direction: HashtagEntryDirection,
   createdBy: string,
   photoUri?: string,
+  accountIds?: string[],
 ): HashtagAccount {
   const entry: HashtagEntry = {
     id: generateId(),
@@ -62,6 +101,7 @@ export function addHashtagEntry(
     createdAt: Date.now(),
     comments: [],
     photoUri,
+    accountIds,
   };
   return { ...account, entries: [...account.entries, entry] };
 }
@@ -85,33 +125,55 @@ export function settleHashtagAccount(account: HashtagAccount): HashtagAccount {
 }
 
 // ============================================================================
-// Hashtag account queries
+// Queries
 // ============================================================================
 
 export function getHashtagTotals(account: HashtagAccount) {
   return calculateHashtagTotals(account.entries);
 }
 
-export function getAccountHashtagsForChat(
-  hashtags: HashtagAccount[],
+export function getAllHashtagsForChat(
+  accounts: ChatAccount[],
   chatId: string,
 ): HashtagAccount[] {
-  return hashtags.filter(h => h.chatId === chatId);
+  return accounts
+    .filter(a => a.chatId === chatId)
+    .flatMap(a => a.hashtags);
+}
+
+export function getHashtagsForAccount(
+  accounts: ChatAccount[],
+  chatId: string,
+  accountId: string,
+): HashtagAccount[] {
+  const account = accounts.find(a => a.id === accountId);
+  return account ? account.hashtags : [];
 }
 
 export function getHashtagsByTag(
-  hashtags: HashtagAccount[],
+  accounts: ChatAccount[],
   chatId: string,
   tag: string,
-): HashtagAccount[] {
-  return hashtags.filter(h => h.chatId === chatId && h.tag === tag);
+): { account: ChatAccount; hashtag: HashtagAccount }[] {
+  const result: { account: ChatAccount; hashtag: HashtagAccount }[] = [];
+  for (const account of accounts.filter(a => a.chatId === chatId)) {
+    for (const hashtag of account.hashtags) {
+      if (hashtag.tag === tag) {
+        result.push({ account, hashtag });
+      }
+    }
+  }
+  return result;
 }
 
-export function getUniqueTags(hashtags: HashtagAccount[], chatId: string): string[] {
-  const tags = hashtags
-    .filter(h => h.chatId === chatId)
-    .map(h => h.tag);
-  return [...new Set(tags)];
+export function getUniqueTags(accounts: ChatAccount[], chatId: string): string[] {
+  const tags: string[] = [];
+  for (const account of accounts.filter(a => a.chatId === chatId)) {
+    for (const hashtag of account.hashtags) {
+      if (!tags.includes(hashtag.tag)) tags.push(hashtag.tag);
+    }
+  }
+  return tags;
 }
 
 // ============================================================================
@@ -124,4 +186,25 @@ export function getEntryLabel(entry: HashtagEntry): string {
 
 export function getEntryDirectionLabel(direction: HashtagEntryDirection): string {
   return direction === 'debit' ? 'مدين' : 'دائن';
+}
+
+// ============================================================================
+// Compute totals across multiple accounts (for multi-account invoice)
+// ============================================================================
+
+export function getMultiAccountTotals(
+  accounts: ChatAccount[],
+  accountIds: string[],
+): { totalDebit: number; totalCredit: number; remaining: number } {
+  let totalDebit = 0;
+  let totalCredit = 0;
+  for (const acc of accounts) {
+    if (!accountIds.includes(acc.id)) continue;
+    for (const hashtag of acc.hashtags) {
+      const totals = calculateHashtagTotals(hashtag.entries);
+      totalDebit += totals.totalDebit;
+      totalCredit += totals.totalCredit;
+    }
+  }
+  return { totalDebit, totalCredit, remaining: totalDebit - totalCredit };
 }

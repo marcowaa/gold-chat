@@ -8,28 +8,26 @@ import React, {
 } from 'react';
 import type {
   Chat,
+  ChatAccount,
   Contact,
-  Comment,
   GoldPrices,
   GoldPurchase,
   GoldManufacturer,
-  HashtagAccount,
-  HashtagEntry,
   Message,
   Project,
   Transaction,
   User,
   WorkGroup,
 } from '@/types';
-import { DEFAULT_GOLD_PRICES } from '@/utils/gold';
+import { DEFAULT_GOLD_PRICES, calculateProfitLoss } from '@/utils/gold';
 import { generateId } from '@/utils/id';
 import {
+  createChatAccount,
   createHashtagAccount,
   addHashtagEntry as addHashtagEntryUtil,
   addHashtagComment as addHashtagCommentUtil,
   settleHashtagAccount,
 } from '@/utils/hashtag';
-import { calculateProfitLoss } from '@/utils/gold';
 import { getItem, setItem, StorageKeys } from '@/utils/storage';
 
 interface AppContextType {
@@ -50,14 +48,17 @@ interface AppContextType {
   markChatRead: (chatId: string) => Promise<void>;
   getChatById: (chatId: string) => Chat | undefined;
 
-  // Hashtags
-  hashtags: HashtagAccount[];
-  createHashtag: (chatId: string, tag: string) => Promise<HashtagAccount>;
-  getChatHashtags: (chatId: string) => HashtagAccount[];
-  addHashtagEntry: (hashtagId: string, type: 'invoice' | 'payment', description: string, amount: number, direction: 'debit' | 'credit') => Promise<void>;
-  settleHashtag: (hashtagId: string) => Promise<void>;
-  addHashtagComment: (hashtagId: string, text: string) => Promise<void>;
-  addEntryComment: (hashtagId: string, entryId: string, text: string) => Promise<void>;
+  // Chat Accounts (multi-account per chat)
+  chatAccounts: ChatAccount[];
+  createChatAccount: (chatId: string, name: string) => Promise<ChatAccount>;
+  getChatAccounts: (chatId: string) => ChatAccount[];
+  addHashtagToAccount: (chatId: string, accountId: string, tag: string) => Promise<void>;
+  getAccountHashtags: (chatId: string, accountId: string) => import('@/types').HashtagAccount[];
+  getAllChatHashtags: (chatId: string) => import('@/types').HashtagAccount[];
+  addHashtagEntry: (chatId: string, accountId: string, hashtagId: string, type: 'invoice' | 'payment', description: string, amount: number, direction: 'debit' | 'credit', selectedAccountIds?: string[]) => Promise<void>;
+  settleHashtag: (chatId: string, accountId: string, hashtagId: string) => Promise<void>;
+  addHashtagComment: (chatId: string, accountId: string, hashtagId: string, text: string) => Promise<void>;
+  addEntryComment: (chatId: string, accountId: string, hashtagId: string, entryId: string, text: string) => Promise<void>;
 
   // Work Groups & Projects
   workGroups: WorkGroup[];
@@ -90,7 +91,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<Record<string, Message[]>>({});
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [goldPrices, setGoldPricesState] = useState<GoldPrices>(DEFAULT_GOLD_PRICES);
-  const [hashtags, setHashtags] = useState<HashtagAccount[]>([]);
+  const [chatAccounts, setChatAccounts] = useState<ChatAccount[]>([]);
   const [workGroups, setWorkGroups] = useState<WorkGroup[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [goldPurchases, setGoldPurchases] = useState<GoldPurchase[]>([]);
@@ -100,14 +101,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Load all from storage
   useEffect(() => {
     async function load() {
-      const [u, c, ch, m, t, gp, h, wg, pj, gpur, mf] = await Promise.all([
+      const [u, c, ch, m, t, gp, ca, wg, pj, gpur, mf] = await Promise.all([
         getItem<User>(StorageKeys.USER),
         getItem<Contact[]>(StorageKeys.CONTACTS),
         getItem<Chat[]>(StorageKeys.CHATS),
         getItem<Record<string, Message[]>>(StorageKeys.MESSAGES),
         getItem<Transaction[]>(StorageKeys.TRANSACTIONS),
         getItem<GoldPrices>(StorageKeys.GOLD_PRICES),
-        getItem<HashtagAccount[]>(StorageKeys.HASHTAGS),
+        getItem<ChatAccount[]>(StorageKeys.CHAT_ACCOUNTS),
         getItem<WorkGroup[]>(StorageKeys.WORKGROUPS),
         getItem<Project[]>(StorageKeys.PROJECTS),
         getItem<GoldPurchase[]>(StorageKeys.GOLD_PURCHASES),
@@ -119,7 +120,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (m) setMessages(m);
       if (t) setTransactions(t);
       if (gp) setGoldPricesState(gp);
-      if (h) setHashtags(h);
+      if (ca) setChatAccounts(ca);
       if (wg) setWorkGroups(wg);
       if (pj) setProjects(pj);
       if (gpur) setGoldPurchases(gpur);
@@ -139,7 +140,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUserState(null);
     setContacts([]); setChats([]); setMessages({}); setTransactions([]);
     setGoldPricesState(DEFAULT_GOLD_PRICES);
-    setHashtags([]); setWorkGroups([]); setProjects([]);
+    setChatAccounts([]); setWorkGroups([]); setProjects([]);
     setGoldPurchases([]); setManufacturers([]);
     await Promise.all([
       setItem(StorageKeys.USER, null),
@@ -147,7 +148,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setItem(StorageKeys.CHATS, []),
       setItem(StorageKeys.MESSAGES, {}),
       setItem(StorageKeys.TRANSACTIONS, []),
-      setItem(StorageKeys.HASHTAGS, []),
+      setItem(StorageKeys.CHAT_ACCOUNTS, []),
       setItem(StorageKeys.WORKGROUPS, []),
       setItem(StorageKeys.PROJECTS, []),
       setItem(StorageKeys.GOLD_PURCHASES, []),
@@ -227,72 +228,111 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const getChatById = useCallback((chatId: string) => chats.find(c => c.id === chatId), [chats]);
 
-  // ===================== Hashtags =====================
-  const createHashtag = useCallback(async (chatId: string, tag: string): Promise<HashtagAccount> => {
-    const account = createHashtagAccount(chatId, tag, user?.id ?? '');
-    const updated = [...hashtags, account];
-    setHashtags(updated);
-    await setItem(StorageKeys.HASHTAGS, updated);
+  // ===================== Chat Accounts (multi-account) =====================
+  const createChatAccountFn = useCallback(async (chatId: string, name: string) => {
+    const account = createChatAccount(chatId, name, user?.id ?? '');
+    const updated = [...chatAccounts, account];
+    setChatAccounts(updated);
+    await setItem(StorageKeys.CHAT_ACCOUNTS, updated);
     return account;
-  }, [hashtags, user]);
+  }, [chatAccounts, user]);
 
-  const getChatHashtags = useCallback((chatId: string) =>
-    hashtags.filter(h => h.chatId === chatId), [hashtags]);
+  const getChatAccountsFn = useCallback((chatId: string) =>
+    chatAccounts.filter(a => a.chatId === chatId), [chatAccounts]);
+
+  const addHashtagToAccount = useCallback(async (chatId: string, accountId: string, tag: string) => {
+    const updated = chatAccounts.map(a => {
+      if (a.id !== accountId) return a;
+      const newHashtag = createHashtagAccount(chatId, accountId, tag, user?.id ?? '');
+      return { ...a, hashtags: [...a.hashtags, newHashtag] };
+    });
+    setChatAccounts(updated);
+    await setItem(StorageKeys.CHAT_ACCOUNTS, updated);
+  }, [chatAccounts, user]);
+
+  const getAccountHashtags = useCallback((chatId: string, accountId: string) => {
+    const account = chatAccounts.find(a => a.id === accountId && a.chatId === chatId);
+    return account ? account.hashtags : [];
+  }, [chatAccounts]);
+
+  const getAllChatHashtags = useCallback((chatId: string) => {
+    return chatAccounts
+      .filter(a => a.chatId === chatId)
+      .flatMap(a => a.hashtags);
+  }, [chatAccounts]);
 
   const addHashtagEntry = useCallback(async (
+    chatId: string,
+    accountId: string,
     hashtagId: string,
     type: 'invoice' | 'payment',
     description: string,
     amount: number,
     direction: 'debit' | 'credit',
+    selectedAccountIds?: string[],
   ) => {
-    const updated = hashtags.map(h => {
-      if (h.id !== hashtagId) return h;
-      return addHashtagEntryUtil(h, type, description, amount, direction, user?.id ?? '');
-    });
-    setHashtags(updated);
-    await setItem(StorageKeys.HASHTAGS, updated);
-  }, [hashtags, user]);
-
-  const settleHashtag = useCallback(async (hashtagId: string) => {
-    const updated = hashtags.map(h => h.id === hashtagId ? settleHashtagAccount(h) : h);
-    setHashtags(updated);
-    await setItem(StorageKeys.HASHTAGS, updated);
-  }, [hashtags]);
-
-  const addHashtagComment = useCallback(async (hashtagId: string, text: string) => {
-    const updated = hashtags.map(h => {
-      if (h.id !== hashtagId) return h;
-      return addHashtagCommentUtil(h, text, user?.id ?? '');
-    });
-    setHashtags(updated);
-    await setItem(StorageKeys.HASHTAGS, updated);
-  }, [hashtags, user]);
-
-  const addEntryComment = useCallback(async (hashtagId: string, entryId: string, text: string) => {
-    const updated = hashtags.map(h => {
-      if (h.id !== hashtagId) return h;
+    const updated = chatAccounts.map(a => {
+      if (a.id !== accountId) return a;
       return {
-        ...h,
-        entries: h.entries.map(e =>
-          e.id === entryId ? addHashtagCommentUtil(e, text, user?.id ?? '') : e
-        ),
+        ...a,
+        hashtags: a.hashtags.map(h => {
+          if (h.id !== hashtagId) return h;
+          return addHashtagEntryUtil(h, type, description, amount, direction, user?.id ?? '', undefined, selectedAccountIds);
+        }),
       };
     });
-    setHashtags(updated);
-    await setItem(StorageKeys.HASHTAGS, updated);
-  }, [hashtags, user]);
+    setChatAccounts(updated);
+    await setItem(StorageKeys.CHAT_ACCOUNTS, updated);
+  }, [chatAccounts, user]);
+
+  const settleHashtag = useCallback(async (chatId: string, accountId: string, hashtagId: string) => {
+    const updated = chatAccounts.map(a => {
+      if (a.id !== accountId) return a;
+      return {
+        ...a,
+        hashtags: a.hashtags.map(h => h.id === hashtagId ? settleHashtagAccount(h) : h),
+      };
+    });
+    setChatAccounts(updated);
+    await setItem(StorageKeys.CHAT_ACCOUNTS, updated);
+  }, [chatAccounts]);
+
+  const addHashtagComment = useCallback(async (chatId: string, accountId: string, hashtagId: string, text: string) => {
+    const updated = chatAccounts.map(a => {
+      if (a.id !== accountId) return a;
+      return {
+        ...a,
+        hashtags: a.hashtags.map(h => h.id === hashtagId ? addHashtagCommentUtil(h, text, user?.id ?? '') : h),
+      };
+    });
+    setChatAccounts(updated);
+    await setItem(StorageKeys.CHAT_ACCOUNTS, updated);
+  }, [chatAccounts, user]);
+
+  const addEntryComment = useCallback(async (chatId: string, accountId: string, hashtagId: string, entryId: string, text: string) => {
+    const updated = chatAccounts.map(a => {
+      if (a.id !== accountId) return a;
+      return {
+        ...a,
+        hashtags: a.hashtags.map(h => {
+          if (h.id !== hashtagId) return h;
+          return {
+            ...h,
+            entries: h.entries.map(e => e.id === entryId ? addHashtagCommentUtil(e, text, user?.id ?? '') : e),
+          };
+        }),
+      };
+    });
+    setChatAccounts(updated);
+    await setItem(StorageKeys.CHAT_ACCOUNTS, updated);
+  }, [chatAccounts, user]);
 
   // ===================== Work Groups & Projects =====================
   const createWorkGroup = useCallback(async (name: string, description?: string, parentGroupId?: string): Promise<WorkGroup> => {
     const group: WorkGroup = {
-      id: generateId(),
-      name,
-      description,
-      ownerId: user?.id ?? '',
-      parentGroupId,
-      members: [],
-      createdAt: Date.now(),
+      id: generateId(), name, description,
+      ownerId: user?.id ?? '', parentGroupId,
+      members: [], createdAt: Date.now(),
     };
     const updated = [...workGroups, group];
     setWorkGroups(updated);
@@ -303,10 +343,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const addGroupMember = useCallback(async (groupId: string, userId: string, roleLabel: string) => {
     const updated = workGroups.map(g => {
       if (g.id !== groupId) return g;
-      return {
-        ...g,
-        members: [...g.members, { id: generateId(), userId, roleLabel, addedAt: Date.now() }],
-      };
+      return { ...g, members: [...g.members, { id: generateId(), userId, roleLabel, addedAt: Date.now() }] };
     });
     setWorkGroups(updated);
     await setItem(StorageKeys.WORKGROUPS, updated);
@@ -314,14 +351,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const createProject = useCallback(async (name: string, workGroupId: string, estimatedCapital: number): Promise<Project> => {
     const project: Project = {
-      id: generateId(),
-      name,
-      workGroupId,
-      type: 'construction',
-      estimatedCapital,
-      totalExpenses: 0,
-      totalIncome: 0,
-      createdAt: Date.now(),
+      id: generateId(), name, workGroupId, type: 'construction',
+      estimatedCapital, totalExpenses: 0, totalIncome: 0, createdAt: Date.now(),
     };
     const updated = [...projects, project];
     setProjects(updated);
@@ -368,11 +399,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const updated = goldPurchases.map(p => {
       if (p.id !== purchaseId) return p;
       const { profitLoss, profitLossPercent, currentValue } = calculateProfitLoss({
-        weight: p.extractedWeight,
-        purchasePricePerGram: p.pricePerGram,
-        currentPricePerGram,
-        manufacturingCost: p.manufacturingCost,
-        stampDuty: p.stampDuty,
+        weight: p.extractedWeight, purchasePricePerGram: p.pricePerGram,
+        currentPricePerGram, manufacturingCost: p.manufacturingCost, stampDuty: p.stampDuty,
       });
       return { ...p, currentPricePerGram, currentValue, profitLoss, profitLossPercent };
     });
@@ -394,7 +422,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       value={{
         user, isLoading, setUser, logout, resetApp,
         contacts, chats, messages, addContact, createChat, sendMessage, markChatRead, getChatById,
-        hashtags, createHashtag, getChatHashtags, addHashtagEntry, settleHashtag, addHashtagComment, addEntryComment,
+        chatAccounts, createChatAccount: createChatAccountFn, getChatAccounts: getChatAccountsFn,
+        addHashtagToAccount, getAccountHashtags, getAllChatHashtags,
+        addHashtagEntry, settleHashtag, addHashtagComment, addEntryComment,
         workGroups, projects, createWorkGroup, addGroupMember, createProject, updateProjectCapital,
         transactions, goldPrices, goldPurchases, manufacturers,
         updateGoldPrices, addTransaction, updateTransactionStatus,

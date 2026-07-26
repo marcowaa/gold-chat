@@ -59,7 +59,7 @@ export default function TransactionDetailScreen() {
           style: 'destructive',
           onPress: async () => {
             setLoading(true);
-            const { id: _oldId, ...txData } = tx;
+            const { id: _oldId, ...txData } = tx!;
             await addTransaction({ ...txData, status: 'returned' });
             setLoading(false);
             router.back();
@@ -79,7 +79,7 @@ export default function TransactionDetailScreen() {
           text: 'تسجيل البيع',
           onPress: async () => {
             setLoading(true);
-            const { id: _oldId, ...txData } = tx;
+            const { id: _oldId, ...txData } = tx!;
             await addTransaction({ ...txData, status: 'resold' });
             setLoading(false);
             router.back();
